@@ -1,4 +1,4 @@
-export type Kind = "idea" | "clip" | "reference" | "quote" | "question" | "note" | "section";
+export type Kind = "idea" | "clip" | "set" | "reference" | "quote" | "question" | "note" | "section";
 export type Status = "starred" | "rejected" | null;
 
 export type Card = {
@@ -15,6 +15,8 @@ export type Card = {
   status?: Status;
   by?: "claude" | "you";
   round?: number;
+  /** For a set: the ids of its takes, which are drawn inside it rather than on their own. */
+  takes?: string[];
 };
 
 export type Edge = { id: string; from: string; to: string; kind?: "flow" | "variant" | "ref"; label?: string };
