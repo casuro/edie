@@ -1,5 +1,5 @@
 {
-  "name": "storyboard-studio",
+  "name": "edie",
   "private": true,
   "version": "0.1.0",
   "main": "electron/main.cjs",
@@ -35,7 +35,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   },
-  "productName": "Storyboard Studio",
+  "productName": "Edie",
   "description": "A free-form canvas where Claude Code drafts a video edit as playable clips; you star, comment and iterate, on your own Claude subscription.",
   "license": "MIT"
 }

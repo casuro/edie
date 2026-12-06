@@ -7,11 +7,11 @@ const claude = require("./claude.cjs");
 // media://f/<encoded path inside the open project> serves the project's own files, with ranges for video.
 protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 
-// Settings from before the rename (when the app was "claude-board") move to the new name once.
+// Settings from the app's earlier names move to the current one, once.
 {
-  const old = path.join(app.getPath("appData"), "claude-board");
   const now = app.getPath("userData");
-  if (old !== now && fs.existsSync(old) && !fs.existsSync(now)) fs.cpSync(old, now, { recursive: true });
+  const old = ["Storyboard Studio", "claude-board"].map((n) => path.join(app.getPath("appData"), n)).find((d) => d !== now && fs.existsSync(d));
+  if (old && !fs.existsSync(now)) fs.cpSync(old, now, { recursive: true });
 }
 const STATE = () => path.join(app.getPath("userData"), "state.json");
 const SYSTEM = fs.readFileSync(path.join(__dirname, "system.md"), "utf8");
@@ -45,7 +45,7 @@ function openProject(dir) {
     if (text === lastWritten) return;
     try { send("board", JSON.parse(text)); } catch { /* mid-write; the next save will land */ }
   });
-  win?.setTitle(`${path.basename(dir)} - Storyboard Studio`);
+  win?.setTitle(`${path.basename(dir)} - Edie`);
   watchDrafts();
   return { dir, board: readJSON(boardPath(), emptyBoard(path.basename(dir))), meta: readJSON(path.join(metaDir(), "meta.json"), { round: 0, log: [] }) };
 }

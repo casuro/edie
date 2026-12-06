@@ -1,6 +1,6 @@
-# Storyboard Studio
+# Edie
 
-A desktop app for editing video with Claude. Claude Code lays out your video as small playable clips on a free canvas: ideas, takes to choose between, references, questions. You star, reject, move and comment on single clips, then send it back; Claude answers each comment and makes new takes. When the design is settled, Claude renders full previews that you watch and comment on at a moment.
+Edie edits video with you. A desktop app where Claude Code lays out your video as small playable clips on a free canvas: ideas, takes to choose between, references, questions. You star, reject, move and comment on single clips, then send it back; Claude answers each comment and makes new takes. When the design is settled, Claude renders full previews that you watch and comment on at a moment.
 
 It runs on **your own Claude subscription** through the Claude Code you already have installed. It never asks for your Claude login and never uses an API key.
 
@@ -14,8 +14,8 @@ It runs on **your own Claude subscription** through the Claude Code you already 
 ## Run
 
 ```sh
-git clone https://github.com/casuro/storyboard-studio
-cd storyboard-studio
+git clone https://github.com/casuro/edie
+cd edie
 bun install
 node node_modules/electron/install.js   # first time only, if Electron's binary is missing
 bun run start                           # or: bun run start -- "/path/to/a board folder"
