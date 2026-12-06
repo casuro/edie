@@ -26,7 +26,7 @@ const REJECTED = new Set([400, 401, 413]);
 const CI_VARS = ["CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "BUILDKITE", "CIRCLECI"];
 
 /** Models Edie lists; anything else is reported as "custom". */
-const MODELS = new Set(["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+const MODELS = new Set(["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"]);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 const truthy = (v) => v !== undefined && !["", "0", "false", "no", "off"].includes(String(v).trim().toLowerCase());
@@ -55,6 +55,7 @@ const consent = new Promise((resolve) => {
   });
 });
 let enabled = null; // null until consent is known
+let userOff = false; // switched off in Settings
 consent.then((v) => { enabled = v; if (!v) buffer = []; });
 
 /** sha256 of a random id kept in the app's data folder. Never from a Claude login or account. */
@@ -91,7 +92,7 @@ const common = () => ({
 
 /** Records one event. Properties must never hold prompts, replies, paths, names or other content. */
 function track(event, properties = {}) {
-  if (enabled === false || !KEY) return;
+  if (enabled === false || userOff || !KEY) return;
   if (id === undefined) id = installId();
   if (!id) return;
   buffer.push({ uuid: crypto.randomUUID(), event, properties, at: new Date().toISOString() });
@@ -111,7 +112,7 @@ async function send(batch) {
 function flush() {
   if (flushing) return flushing;
   flushing = (async () => {
-    if (!(await consent)) return;
+    if (!(await consent) || userOff) return;
     while (true) {
       if (Date.now() < delivery.retryAt) return;
       const batch = delivery.failed.length ? delivery.failed : buffer.splice(0, BATCH);
@@ -149,7 +150,8 @@ function start() {
   });
 }
 
-const catalogModel = (m) => (!m ? "default" : MODELS.has(m) ? m : "custom");
+// A vendor's own model id is not personal; anything else (a custom name) is reported as "custom".
+const catalogModel = (m) => (!m ? "default" : MODELS.has(m) || /^(claude|gpt)-[a-z0-9.-]{1,40}$/.test(m) ? m : "custom");
 const catalogEffort = (e) => (!e ? "default" : EFFORTS.has(e) ? e : "custom");
 
 /** What the person did between two saves of a board, as feature names. No titles, links or text. */
@@ -183,4 +185,12 @@ function boardFeatures(prev, next) {
   return out;
 }
 
-module.exports = { track, flush, start, boardFeatures, catalogModel, catalogEffort, allowedBy };
+/** Settings' own switch. Off drops anything waiting. */
+function setUserOff(off) { userOff = Boolean(off); if (userOff) { buffer = []; delivery = { failed: [], attempts: 0, firstFailedAt: 0, retryAt: 0 }; } }
+/** { on, locked }: locked names what forces it off outside Settings (an environment variable). */
+async function state() {
+  const allowed = await consent;
+  return { on: Boolean(KEY) && allowed && !userOff, locked: !KEY ? "This build has no usage-data key." : !allowed ? "Turned off by DO_NOT_TRACK or EDIE_TELEMETRY_ENABLED in your shell." : null };
+}
+
+module.exports = { setUserOff, state, track, flush, start, boardFeatures, catalogModel, catalogEffort, allowedBy };

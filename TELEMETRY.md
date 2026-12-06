@@ -27,4 +27,4 @@ When it is off, nothing is sent and no id is made.
 
 ## How it is sent
 
-Events are batched (20 at a time, every 10 seconds) and tried again with growing waits for up to 30 minutes if the network fails. Quitting waits at most one second for the last batch. The code is `electron/telemetry.cjs`.
+Events are batched (20 at a time, every 10 seconds) and tried again with growing waits for up to 30 minutes if the network fails. Quitting waits at most one second for the last batch. The code is `apps/desktop/electron/telemetry.cjs`.

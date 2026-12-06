@@ -12,8 +12,9 @@ import { ShimmerText } from "@/components/ui/shimmer-text";
 import AIAgentLanes from "@/components/kokonutui/ai-agent-lanes";
 import { lanesOf } from "./lanes";
 import { cn } from "@/lib/utils";
+import { ProviderLogo } from "@/components/ai/provider-logo";
 import Markdown from "react-markdown";
-import type { Auth, Board, Meta, Round } from "./types";
+import type { AgentModel, Auth, Board, Meta, Round } from "./types";
 
 export const AGENT_DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 300;
@@ -40,13 +41,39 @@ export const MODELS: ModelOption[] = [
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", description: "Fast, for quick rounds", icon: logo, efforts: EFFORTS, defaultEffort: "medium" },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", description: "Fastest, for small edits", icon: logo, efforts: EFFORTS, defaultEffort: "low" },
 ];
+// The models Codex runs on a ChatGPT plan (`codex debug models`, 2026-12-06). Offered only when Codex is ready.
+const openai = <ProviderLogo provider="openai" size={14} className="shrink-0" />;
+export const CODEX_MODELS: ModelOption[] = [
+  { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", description: "Codex · most capable", icon: openai, efforts: EFFORTS, defaultEffort: "high" },
+  { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", description: "Codex · fast, everyday work", icon: openai, efforts: EFFORTS, defaultEffort: "medium" },
+  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", description: "Codex · efficient, good with pictures", icon: openai, efforts: EFFORTS, defaultEffort: "medium" },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", description: "Codex · fastest, for small edits", icon: openai, efforts: EFFORTS, defaultEffort: "low" },
+];
+/** A GPT model runs on Codex and a ChatGPT plan; the rest on Claude Code and a Claude plan. */
+export const onCodex = (model: string) => model.startsWith("gpt-");
+export const modelsFor = (codexReady: boolean) => (codexReady ? [...MODELS, ...CODEX_MODELS] : MODELS);
+const HINTS: Record<string, string> = { ultra: "Beyond max; the longest thinking" };
+const level = (id: string): EffortLevel => EFFORTS.find((e) => e.id === id) ?? { id, label: id[0].toUpperCase() + id.slice(1), hint: HINTS[id] ?? "" };
+/** The menu from what the agents themselves list for this plan; the built-in list stands in until they answer. */
+export function modelsFrom(list: { claude: AgentModel[]; codex: AgentModel[] } | null, codexReady: boolean): ModelOption[] {
+  if (!list || list.claude.length === 0) return modelsFor(codexReady);
+  const option = (m: AgentModel, codex: boolean): ModelOption => {
+    const efforts = m.efforts.map(level), ids = m.efforts;
+    // With DO_NOT_TRACK set, Claude Code lists its models without versions; the built-in names fill those in.
+    const builtIn = [...MODELS, ...CODEX_MODELS].find((x) => x.id === m.id);
+    return { id: m.id, name: !codex && builtIn && !/\d/.test(m.name) ? builtIn.name : m.name, description: codex ? `Codex · ${m.description}` : m.description, icon: codex ? openai : logo, efforts,
+      defaultEffort: ids.includes("high") ? "high" : m.defaultEffort && ids.includes(m.defaultEffort) ? m.defaultEffort : ids[0] };
+  };
+  return [...list.claude.map((m) => option(m, false)), ...(codexReady ? list.codex.map((m) => option(m, true)) : [])];
+}
 export const DEFAULT_CHOICE: ModelSelection = { model: "claude-opus-5-5", effort: "high" };
 /** A choice saved before the full ids (an alias such as "opus"), or for a model no longer listed. */
 export function knownChoice(c: Partial<ModelSelection> | null | undefined): ModelSelection {
   const alias: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
   const model = c?.model ? alias[c.model] ?? c.model : DEFAULT_CHOICE.model;
-  const m = MODELS.find((x) => x.id === model);
-  if (!m) return DEFAULT_CHOICE;
+  // A model the agents list but this file does not is kept as saved; App checks it once the lists arrive.
+  const m = [...MODELS, ...CODEX_MODELS].find((x) => x.id === model);
+  if (!m) return /^(claude|gpt)-/.test(model) ? { model, effort: c?.effort ?? "high" } : DEFAULT_CHOICE;
   return { model: m.id, effort: m.efforts.some((e) => e.id === c?.effort) ? c!.effort! : m.defaultEffort ?? "high" };
 }
 
@@ -105,8 +132,8 @@ function RoundView({ r, live }: { r: Round; live: boolean }) {
   );
 }
 
-export function AgentPanel({ meta, board, focus, busy, pending, auth, choice, onChoice, ask, queued, queue, width, onWidth, onClose }: {
-  meta: Meta; board: Board; focus: (id: string) => void; busy: boolean; pending: string[]; auth: Auth | null;
+export function AgentPanel({ meta, board, focus, busy, pending, auth, models, choice, onChoice, ask, queued, queue, width, onWidth, onClose }: {
+  meta: Meta; board: Board; focus: (id: string) => void; busy: boolean; pending: string[]; auth: Auth | null; models: ModelOption[];
   choice: ModelSelection; onChoice: (c: ModelSelection) => void;
   ask: (m: string) => void; queued: string | null; queue: (m: string | null) => void;
   width: number; onWidth: (w: number) => void; onClose: () => void;
@@ -148,11 +175,12 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, choice, on
     // next message when the board has changes, otherwise what Claude runs on.
     <div className="flex h-9 items-center gap-2 pr-1.5 pl-3 text-xs">
       <span className="flex size-3.5 shrink-0 items-center justify-center text-casuro-dark">
-        {pending.length > 0 ? <span className="size-1.5 rounded-full bg-blue-500" /> : <ClaudeMark size={13} />}
+        {pending.length > 0 ? <span className="size-1.5 rounded-full bg-blue-500" /> : onCodex(choice.model) ? <ProviderLogo provider="openai" size={13} /> : <ClaudeMark size={13} />}
       </span>
       <p className="min-w-0 flex-1 truncate text-casuro-dark/60">
         {pending.length > 0
           ? `${pending.length} change${pending.length > 1 ? "s" : ""} on the board go with your next message`
+          : onCodex(choice.model) ? (auth?.ok ? "Runs on your ChatGPT plan through Codex, not an API key" : "Codex is not ready")
           : auth?.ok ? `Runs on your Claude ${auth.plan ? auth.plan[0].toUpperCase() + auth.plan.slice(1) : ""} plan, not an API key` : "Claude Code is not signed in"}
       </p>
       {pending.length > 0 && (
@@ -206,8 +234,8 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, choice, on
             headerText=""
             headerKey={live ? "working" : pending.length ? "pending" : "rest"}
             models={[]}
-            modelSelector={<AIModelSelector models={MODELS} value={choice} onChange={onChoice} />}
-            placeholder={busy ? "Ask or add something; it goes when this round ends" : "Message Claude"}
+            modelSelector={<AIModelSelector models={models} value={choice} onChange={onChoice} />}
+            placeholder={busy ? "Ask or add something; it goes when this round ends" : onCodex(choice.model) ? "Message Codex" : "Message Claude"}
             onSubmit={async (text, _model, { files }) => {
               // Attached files are kept in the board's refs/ and named in the message.
               const saved = await Promise.all(files.map(async (f) => window.api.importData(f.name || "attachment", new Uint8Array(await f.arrayBuffer()))));

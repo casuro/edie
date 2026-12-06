@@ -99,6 +99,7 @@ export function ShotNode({ data, selected }: NodeProps & { data: CardData }) {
         {c.kind === "reference" && <span className="tag">Ref</span>}
         <span className="t">{c.title}</span>
       </div>
+      {c.body && c.kind !== "reference" && <div className="sub">{c.body}</div>}
       <Handle type="source" position={Position.Right} />
     </div>
   );
@@ -210,9 +211,9 @@ export function nodeType(c: Card): keyof typeof nodeTypes {
 export function cardSize(c: Card): { w: number; h: number } {
   switch (c.kind) {
     case "section": return { w: c.w ?? 1200, h: c.h ?? 500 };
-    case "set": return { w: 320, h: 230 };
+    case "set": return { w: 320, h: 246 };
     case "quote": return { w: 230, h: 80 };
     case "question": case "note": return { w: 260, h: 36 };
-    default: return c.aspect === "9:16" ? { w: 170, h: 340 } : c.aspect === "1:1" ? { w: 220, h: 260 } : { w: 300, h: 200 };
+    default: return c.aspect === "9:16" ? { w: 170, h: 356 } : c.aspect === "1:1" ? { w: 220, h: 276 } : { w: 300, h: 226 };
   }
 }

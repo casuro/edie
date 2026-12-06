@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import AIModelSelector, { type ModelSelection } from "@/components/kokonutui/ai-model-selector";
 import AIPrompt from "@/components/kokonutui/ai-prompt";
-import { MODELS } from "./AgentPanel";
+import type { ModelOption } from "@/components/kokonutui/ai-model-selector";
 import { cn } from "@/lib/utils";
 import { homeUrl, isImage, type Board, type Meta, type Recent } from "./types";
 
@@ -75,8 +75,8 @@ function BoardCard({ r, open }: { r: Recent; open: () => void }) {
   );
 }
 
-export function Home({ recent, onOpen, onStart, choice, onChoice }: {
-  recent: Recent[] | null;
+export function Home({ recent, onOpen, onStart, models, choice, onChoice }: {
+  recent: Recent[] | null; models: ModelOption[];
   choice: ModelSelection; onChoice: (c: ModelSelection) => void;
   onOpen: (r: Opened) => void;
   /** A new board made from the box: Claude names it, researches and writes its script straight away. */
@@ -103,7 +103,7 @@ export function Home({ recent, onOpen, onStart, choice, onChoice }: {
             stoppable={false}
             headerText=""
             models={[]}
-            modelSelector={<AIModelSelector models={MODELS} value={choice} onChange={onChoice} />}
+            modelSelector={<AIModelSelector models={models} value={choice} onChange={onChoice} />}
             placeholder="A 60-second launch video from my talk… (drop your footage here)"
             sendIcon={<ArrowRightIcon size={15} weight="bold" />}
             onSubmit={async (text, _model, { files }) => {

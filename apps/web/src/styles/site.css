@@ -1,0 +1,175 @@
+/* Edie's site wears the app's own look and nothing else: Funnel Sans, ink on a cool near-white,
+   the #F0F4F9 grey, hairlines instead of shadows. Emphasis is ink against grey, never colour. */
+:root {
+  --ink: #10121a;
+  --ink-2: color-mix(in srgb, #10121a 62%, transparent);
+  --ink-3: color-mix(in srgb, #10121a 42%, transparent);
+  --shell: #fbfcfe;
+  --card: #ffffff;
+  --muted: #f0f4f9;
+  --line: #e3e9f1;
+  --serif: "Fraunces Variable", Georgia, serif;
+  --sans: "Funnel Sans Variable", -apple-system, system-ui, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, monospace;
+  --page: 1080px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 var(--sans); color: var(--ink); background: var(--shell); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+img, video { display: block; max-width: 100%; }
+h1, h2, h3, p, figure { margin: 0; }
+em { font-style: normal; color: var(--ink-3); } /* the one emphasis device: the second half of a line, in grey */
+code { font: 0.88em var(--mono); background: var(--muted); padding: 1px 5px; border-radius: 5px; }
+.mono { display: block; font: 12px var(--mono); color: var(--ink-3); }
+
+.rise { opacity: 0; transform: translateY(10px); animation: rise 0.8s var(--ease) forwards; animation-delay: calc(var(--d) * 70ms + 60ms); }
+@keyframes rise { to { opacity: 1; transform: none; } }
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); }
+.reveal.in { opacity: 1; transform: none; }
+
+/* Nav: the app's top bar. */
+.nav { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 28px; max-width: var(--page); margin: 0 auto; padding: 14px 24px; background: color-mix(in srgb, var(--shell) 88%, transparent); backdrop-filter: blur(12px); }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 16px; text-decoration: none; }
+.brand img { border-radius: 6px; }
+.nav nav { display: flex; gap: 24px; margin-left: auto; font-size: 14px; }
+.nav nav a, footer a { text-decoration: none; color: var(--ink-2); transition: color 0.15s; }
+.nav nav a:hover, footer a:hover { color: var(--ink); }
+.pill, .btn { display: inline-flex; align-items: center; border-radius: 10px; font-weight: 500; text-decoration: none; transition: background-color 0.15s, transform 0.15s; }
+.pill:active, .btn:active { transform: scale(0.98); }
+.pill { height: 34px; padding: 0 14px; font-size: 14px; background: var(--ink); color: #fff; }
+
+main { max-width: var(--page); margin: 0 auto; padding: 0 24px; }
+section { padding-top: 136px; }
+
+/* Hero: centred. A badge, the line, one sentence, one button, the code link, a quiet note. */
+.hero { padding-top: 80px; text-align: center; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--muted); font: 11.5px var(--mono); color: var(--ink-2); }
+h1, h2 { font-family: var(--serif); font-variation-settings: "SOFT" 100, "WONK" 0; font-optical-sizing: auto; }
+h1 { margin-top: 22px; font-size: clamp(42px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -0.03em; font-weight: 500; }
+h1 span, h1 em { display: block; }
+.lede { max-width: 620px; margin: 26px auto 0; font-size: 19px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
+.ctas { display: flex; flex-direction: column; align-items: center; gap: 16px; margin-top: 34px; }
+.btn { height: 44px; padding: 0 18px; font-size: 15px; }
+.btn.primary { background: var(--ink); color: #fff; }
+.btn.primary:hover { background: #2a2e3a; }
+.btn.big { height: 54px; padding: 0 26px; gap: 10px; font-size: 17px; border-radius: 12px; }
+.code { display: inline-flex; align-items: center; gap: 9px; font-size: 15px; color: var(--ink-2); text-decoration: none; transition: color 0.15s; }
+.code:hover { color: var(--ink); }
+.code span { font-size: 13px; color: var(--ink-3); }
+.also { font-size: 13.5px; color: var(--ink-3); }
+
+/* A soft landscape, rounded, with the product on top of it. */
+.photo { border-radius: 4px; background: var(--muted) center / cover no-repeat; }
+/* Film grain and a faint woven streak over the picture, under the product, so it is never flat. */
+.photo { position: relative; isolation: isolate; overflow: hidden; }
+.photo::before, .photo::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.photo::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); mix-blend-mode: overlay; opacity: 0.55; }
+.photo::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.5' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E"); mix-blend-mode: soft-light; opacity: 0.5; }
+.photo.sunset { background-image: url("/bg/sunset.webp"); }
+.photo.hills { background-image: url("/bg/hills.webp"); }
+.photo.dusk { background-image: url("/bg/dusk.webp"); }
+
+/* The live window: Edie itself, drawn as the app draws it. */
+.stagewrap { margin: 64px -60px 0; padding: 52px 60px; }
+.win { display: block; width: 100%; height: auto; border-radius: 16px; background: var(--card); }
+
+/* Section heads. */
+.sec-head { max-width: 620px; }
+.sec-head.center { margin: 0 auto; text-align: center; }
+h2 { margin-top: 12px; font-size: clamp(30px, 4vw, 48px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 500; }
+.sub, .free-text > p:not(.mono) { margin-top: 14px; color: var(--ink-2); }
+.sub a, .fine a { text-underline-offset: 3px; }
+
+/* Where it goes: the platforms, as one quiet row of marks. */
+.post { padding-top: 96px; text-align: center; }
+h2.small { font-size: clamp(26px, 3vw, 36px); }
+.post .sub { margin-top: 10px; }
+.logos { list-style: none; margin: 40px auto 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 30px 52px; max-width: 900px; color: var(--ink-3); }
+.logos li { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500; transition: color 0.2s; }
+.logos li:hover { color: var(--ink); }
+.sec-head.wide { max-width: 720px; }
+
+/* Formats: a quiet grey panel, the app's segmented tabs, one card that changes shape. */
+.shape-panel { margin-top: 40px; padding: 24px 24px 0; }
+.seg { display: flex; gap: 2px; width: fit-content; margin: 0 auto; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(12px); }
+.shape { all: unset; cursor: pointer; display: flex; gap: 8px; align-items: baseline; padding: 6px 14px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--ink-2); transition: background-color 0.25s, color 0.25s; }
+.shape span { font: 11px var(--mono); color: var(--ink-3); }
+.shape.on { background: var(--ink); color: #fff; }
+.shape.on span { color: rgba(255, 255, 255, 0.6); }
+.shape:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.shape-stage { display: grid; place-items: center; height: 520px; }
+.shape-card { position: relative; height: 300px; aspect-ratio: 16/9; border-radius: 20px; overflow: hidden; background: var(--card); outline: 5px solid rgba(255, 255, 255, 0.85); transition: aspect-ratio 0.7s var(--ease), height 0.7s var(--ease); }
+.shape-card[data-shape="short"] { aspect-ratio: 9/16; height: 460px; }
+.shape-card[data-shape="square"] { aspect-ratio: 1; height: 380px; }
+.shape-view { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s var(--ease); }
+.shape-card[data-shape="film"] [data-shape="film"], .shape-card[data-shape="short"] [data-shape="short"], .shape-card[data-shape="square"] [data-shape="square"] { opacity: 1; }
+.shape-view video { width: 100%; height: 100%; object-fit: cover; }
+
+/* How it goes: the product on a landscape at the left, the steps as a ruled list at the right. */
+.tour { margin-top: 40px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; align-items: center; }
+.tour-stage { position: relative; aspect-ratio: 1 / 0.9; overflow: hidden; }
+.tour-shot { position: absolute; inset: 0; margin: auto; width: 88%; height: auto; border-radius: 12px; background: var(--card); opacity: 0; transform: scale(0.97); transition: opacity 0.5s var(--ease), transform 0.5s var(--ease); }
+.tour-shot.on { opacity: 1; transform: none; }
+.tour-list { display: grid; border-top: 1px solid var(--line); }
+.tour-item { all: unset; cursor: pointer; position: relative; padding: 22px 0 24px; border-bottom: 1px solid var(--line); color: var(--ink-3); transition: color 0.3s; }
+.tour-item.on { color: var(--ink); }
+.tour-item h3 { font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 500; }
+.tour-item p { margin-top: 6px; font-size: 15px; max-width: 42ch; color: inherit; opacity: 0.85; }
+.tour-item .bar { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--ink); }
+.tour-item.on .bar { animation: fill 5s linear forwards; }
+@keyframes fill { to { width: 100%; } }
+.tour-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 6px; }
+
+/* Free. */
+.free { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+.ai { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 22px; }
+.ai-chip { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--muted); font-size: 13px; color: var(--ink-2); }
+.ai-chip.live { background: var(--ink); color: #fff; }
+.costs { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 6px 20px; }
+.row { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+.row b { font-weight: 500; color: var(--ink); }
+.row.total { border-bottom: 0; color: var(--ink); font-weight: 600; }
+.row.total b { font-weight: 600; }
+
+/* Install. */
+.install { padding-bottom: 136px; }
+.term { max-width: 600px; margin: 36px auto 0; border-radius: 12px; background: var(--muted); overflow: hidden; }
+.term-bar { display: flex; align-items: center; gap: 6px; padding: 12px 14px 0; }
+.term-bar span { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.term-bar button { margin-left: auto; font: 12px var(--mono); color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+.term-bar button:hover { color: var(--ink); }
+.term pre { margin: 0; padding: 10px 20px 20px; font: 14px/1.95 var(--mono); overflow-x: auto; }
+.term code { background: none; padding: 0; font: inherit; }
+.term .prompt { all: unset; color: var(--ink-3); margin-right: 12px; user-select: none; }
+.fine { margin: 20px auto 0; max-width: 540px; text-align: center; font-size: 13px; color: var(--ink-3); }
+
+footer { max-width: var(--page); margin: 0 auto; padding: 24px 24px 36px; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); font-size: 13.5px; }
+footer .brand { font-size: 15px; }
+.links { display: flex; flex-wrap: wrap; gap: 22px; }
+
+@media (max-width: 860px) {
+  .nav nav { display: none; }
+  .nav .pill { margin-left: auto; }
+  section { padding-top: 88px; }
+  .hero { padding-top: 48px; }
+  .logos { gap: 20px 28px; }
+  .logos li { font-size: 14px; }
+  .logos svg { width: 20px; height: 20px; }
+  .shape { padding: 6px 10px; font-size: 13px; }
+  .shape span { display: none; }
+  .shape-stage { height: 420px; }
+  .shape-card { height: 170px; }
+  .shape-card[data-shape="short"] { height: 380px; }
+  .shape-card[data-shape="square"] { height: 290px; }
+  .tour, .free { grid-template-columns: 1fr; }
+  .tour { gap: 24px; }
+  .stagewrap { margin: 48px -12px 0; padding: 14px; }
+  .install { padding-bottom: 88px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise, .reveal { opacity: 1; transform: none; animation: none; transition: none; }
+  .caret { animation: none; }
+}

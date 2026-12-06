@@ -94,42 +94,44 @@ input.board-name.editing { border-color: var(--panel-line); background: var(--su
 .canvas.panning .react-flow__pane, .canvas.panning .react-flow__node { cursor: grab; }
 .canvas.panning .react-flow__pane:active { cursor: grabbing; }
 
-/* Shots: the picture, one line under it. */
-.shot { width: 300px; position: relative; }
-.frame { position: relative; background: #0f1115; aspect-ratio: 16 / 9; border-radius: var(--r); overflow: hidden; box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.08); }
+/* Shots: a rounded card holding the picture, its name and one line about it. */
+.shot { width: 300px; position: relative; padding: 6px 6px 8px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 0.15s; }
+.shot:hover { box-shadow: 0 0 0 1px var(--panel-line); }
+.frame { position: relative; background: #0f1115; aspect-ratio: 16 / 9; border-radius: 11px; overflow: hidden; }
 .m { display: block; width: 100%; height: 100%; object-fit: cover; }
 .m-link, .m-empty { display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; background: var(--muted); color: var(--ink-2); font: 12px var(--mono); padding: 16px; text-align: center; }
-.m-empty { background: var(--surface); color: var(--ink); font: 500 14px/1.3 var(--sans); box-shadow: inset 0 0 0 1px var(--line); }
-.tc { position: absolute; left: 6px; bottom: 6px; font: 500 10px var(--mono); color: #fff; background: rgba(0, 0, 0, 0.5); padding: 1px 5px; border-radius: var(--r-sm); backdrop-filter: blur(4px); }
-.play { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); color: #fff; }
-.badges { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; align-items: center; }
+.m-empty { background: var(--muted); color: var(--ink); font: 500 14px/1.3 var(--sans); }
+.tc { position: absolute; left: 7px; bottom: 7px; font: 500 10.5px var(--mono); color: #fff; background: rgba(0, 0, 0, 0.55); padding: 2px 7px; border-radius: 999px; backdrop-filter: blur(6px); }
+.play { position: absolute; right: 7px; bottom: 7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; backdrop-filter: blur(6px); }
+.badges { position: absolute; top: 7px; right: 7px; display: flex; gap: 4px; align-items: center; }
 .fresh { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px var(--surface); display: block; }
-.b { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 5px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink); font: 500 10px var(--mono); }
+.b { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); font: 500 10.5px var(--mono); backdrop-filter: blur(6px); }
 .b.open { background: var(--blue); color: #fff; }
-.cap { display: flex; align-items: center; gap: 8px; padding: 7px 2px 0; min-height: 26px; }
-.cap .t { flex: 1; font-weight: 500; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap { display: flex; align-items: center; gap: 8px; padding: 9px 6px 0; min-height: 28px; }
+.cap .t { flex: 1; font-weight: 600; font-size: 13px; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cap .tag { font: 500 9.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-.shot.ref .frame { box-shadow: 0 0 0 1px #c8ced6; }
-.shot.sel .frame { box-shadow: 0 0 0 2px var(--blue); }
-.shot.s-starred .frame { box-shadow: 0 0 0 2px var(--ink); }
+.sub { padding: 1px 6px 0; font-size: 12px; line-height: 17px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shot.sel { box-shadow: 0 0 0 2px var(--blue); }
+.shot.s-starred { box-shadow: 0 0 0 2px var(--ink); }
+.shot.s-starred.sel { box-shadow: 0 0 0 2px var(--blue); }
 .shot.s-rejected { opacity: 0.3; filter: grayscale(1); }
 .shot.s-rejected:hover { opacity: 0.75; }
 
-.actions-bar { position: absolute; top: 6px; left: 6px; transform-origin: top left; display: flex; gap: 1px; padding: 2px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
-.actions-bar button { width: 26px; height: 24px; border-radius: var(--r-sm); color: var(--ink); }
+.actions-bar { position: absolute; top: 7px; left: 7px; transform-origin: top left; display: flex; gap: 1px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); }
+.actions-bar button { width: 26px; height: 24px; border-radius: 7px; color: var(--ink); }
 .actions-bar button:hover { background: var(--hover); }
 .actions-bar button.on { background: var(--ink); color: var(--on-ink); }
 
-/* A set: stacked takes with A/B/C tabs. */
+/* A set: stacked takes with A/B/C tabs. The card behind peeks out at the top. */
 .set { width: 320px; }
-.stack-edge { position: absolute; left: 8px; right: 8px; top: -5px; height: 12px; border-radius: var(--r) var(--r) 0 0; background: #dde2e8; }
-.tabs { display: flex; gap: 2px; }
-.tabs button { width: 22px; height: 20px; font: 500 10.5px var(--mono); border-radius: var(--r-sm); color: var(--ink-2); }
-.tabs button:hover { background: var(--hover); }
+.stack-edge { position: absolute; left: 14px; right: 14px; top: -6px; height: 12px; z-index: -1; border-radius: 12px 12px 0 0; background: var(--muted); box-shadow: 0 0 0 1px var(--line); }
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--muted); }
+.tabs button { width: 22px; height: 20px; font: 500 10.5px var(--mono); border-radius: 6px; color: var(--ink-2); }
+.tabs button:hover { color: var(--ink); }
 .tabs button.cur { background: var(--ink); color: var(--on-ink); }
 .tabs button.s-starred:not(.cur) { box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .tabs button.s-rejected { text-decoration: line-through; opacity: 0.5; }
-.take-name { font-size: 11.5px; color: var(--ink-2); padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.take-name { font-size: 12px; line-height: 17px; color: var(--ink-3); padding: 1px 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Quotes and pills: small, quiet. */
 .quote { width: 230px; position: relative; padding: 2px 0 2px 10px; border-left: 2px solid var(--ink); }
@@ -137,8 +139,8 @@ input.board-name.editing { border-color: var(--panel-line); background: var(--su
 .quote .qt { font: 10px var(--mono); color: var(--ink-3); }
 .quote .badges { top: -4px; right: -4px; }
 .quote.sel { background: var(--muted); }
-.pill-node { display: inline-flex; align-items: center; gap: 7px; max-width: 280px; height: 32px; padding: 0 10px 0 5px; background: var(--surface); border-radius: var(--r); box-shadow: var(--float); position: relative; }
-.pill-node .mark { width: 22px; height: 22px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--ink); color: var(--on-ink); flex: none; }
+.pill-node { display: inline-flex; align-items: center; gap: 8px; max-width: 280px; height: 34px; padding: 0 12px 0 5px; background: var(--surface); border-radius: 999px; box-shadow: var(--float); position: relative; }
+.pill-node .mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--on-ink); flex: none; }
 .pill-node.note .mark { background: #fde68a; color: var(--ink); }
 .pill-node .txt { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill-node .badges { position: static; }
@@ -148,19 +150,20 @@ input.board-name.editing { border-color: var(--panel-line); background: var(--su
    start a selection, as on an empty canvas. */
 .react-flow__node-group { pointer-events: none !important; }
 .react-flow__node-group .group-label, .react-flow__node-group .react-flow__resize-control { pointer-events: all; }
-.board-group { width: 100%; height: 100%; border-radius: var(--r-lg); background: color-mix(in srgb, var(--muted) 55%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.board-group { width: 100%; height: 100%; border-radius: 24px; background: color-mix(in srgb, var(--muted) 62%, transparent); }
 .board-group.sel { box-shadow: inset 0 0 0 1.5px var(--blue); }
-.group-label { position: absolute; top: 8px; left: 8px; display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: var(--r); cursor: grab; transform-origin: top left; }
+.react-flow__node-group, .react-flow__node-group.selected { border: 0 !important; background: none !important; box-shadow: none !important; }
+.group-label { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 10px; cursor: grab; transform-origin: top left; }
 .group-label:hover { background: color-mix(in srgb, var(--surface) 80%, transparent); }
 .g-t { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; }
-.g-time { font: 11px var(--mono); color: var(--ink-3); }
+.g-time { font: 10.5px var(--mono); color: var(--ink-2); padding: 2px 8px; border-radius: 999px; background: var(--surface); }
 .group-label input { height: 26px; padding: 0 8px; font-weight: 600; font-size: 15px; width: 220px; }
 .rz-line { border-color: var(--blue) !important; }
 .rz-handle { width: 8px !important; height: 8px !important; border-radius: 2px !important; background: var(--surface) !important; border: 1.5px solid var(--blue) !important; }
 
 .react-flow__handle { width: 7px; height: 7px; background: var(--surface); border: 1.5px solid var(--ink-3); border-radius: 50%; opacity: 0; }
 .react-flow__node:hover .react-flow__handle { opacity: 1; }
-.react-flow__edge-path { stroke: #c2c9d2; stroke-width: 1.2; }
+.react-flow__edge-path { stroke: #bcc4cf; stroke-width: 1.5; stroke-linecap: round; }
 .e-variant .react-flow__edge-path { stroke-dasharray: 4 4; }
 .e-ref .react-flow__edge-path { stroke-dasharray: 1 4; stroke-linecap: round; stroke-width: 1.5; }
 .react-flow__edge.selected .react-flow__edge-path { stroke: var(--blue); }

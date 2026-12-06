@@ -1,65 +1,91 @@
-<p><img src="assets/logo.svg" alt="Edie" width="72" height="72" /></p>
+<p align="center">
+  <img src="./apps/desktop/assets/logo.svg" width="80" height="80" alt="Edie logo" />
+</p>
 
-# Edie
+<h1 align="center">Edie</h1>
 
-Edie edits video with you. A desktop app where Claude Code lays out your video as small playable clips on a free canvas: ideas, takes to choose between, references, questions. You star, reject, move and comment on single clips, then send it back; Claude answers each comment and makes new takes. When the design is settled, Claude renders full previews that you watch and comment on at a moment.
+<p align="center">
+  <a href="https://edie-9pt.pages.dev"><strong>Website</strong></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="./TELEMETRY.md">Usage data</a> ·
+  <a href="https://github.com/casuro/edie/issues">Issues</a>
+</p>
 
-It runs on **your own Claude subscription** through the Claude Code you already have installed. It never asks for your Claude login and never uses an API key.
+Edie is a desktop app for making videos with Claude. Say what you want to make and drop in your footage. Claude names the board, sends scouts to find inspiration, and writes a script. You like, dislike and comment, and Claude turns it into a storyboard of small playable clips, then into full previews you watch and comment on at the exact moment.
 
-## What you need
+It runs on **your own AI subscription**: a Claude plan through Claude Code, or a ChatGPT plan through Codex. No API key, no Edie account.
+
+## What you get
+
+- **Script first.** A new board starts as a script with inspiration beside it: real references, each with its picture and source. Like the ones that fit; Claude follows them.
+- **A board, not a timeline.** The storyboard is a free canvas of clips, stills, notes and takes to choose between. Comment on one clip and only that clip changes.
+- **Previews with comments at a moment.** Pause where something is off and say what to change. Vertical cuts play in a phone view.
+- **One cut, every format.** Ask for a vertical short of a finished cut for TikTok, Reels and Shorts; Claude plans it on the board before rendering.
+- **Watch Claude work.** Its helpers show as lanes while they research; ask questions mid-round and they go when it ends.
+- **Your files stay yours.** A board is a plain folder on your Mac: `board.json`, your clips, the renders.
+- **Open.** MIT licensed.
+
+## Install
+
+You need:
 
 - macOS (Apple silicon or Intel)
-- [Claude Code](https://code.claude.com), signed in with your Claude account: run `claude` once in a terminal and sign in
+- One agent signed in to your plan:
+  - [Claude Code](https://claude.com/product/claude-code): run `claude` once in a terminal and sign in with your Claude account, or
+  - [Codex](https://developers.openai.com/codex/cli): `npm install -g @openai/codex`, then `codex login` with your ChatGPT account
 - [ffmpeg](https://ffmpeg.org): `brew install ffmpeg`
-- [Bun](https://bun.sh) to build the app
-
-## Run
+- [Bun](https://bun.sh)
 
 ```sh
 git clone https://github.com/casuro/edie
-cd edie
+cd edie/apps/desktop
 bun install
 node node_modules/electron/install.js   # first time only, if Electron's binary is missing
 bun run start                           # or: bun run start -- "/path/to/a board folder"
 ```
 
-Open or create a board folder, describe the video and add your footage, then press **Draft the board**.
+## How it works
+
+1. **Start.** On the home screen, say what you want to make and drop in footage. Pick the model and how long Claude thinks.
+2. **Script.** Claude names the board, researches, and writes the script. Edit any line, comment on it, and like or dislike inspiration.
+3. **Storyboard.** Press **Storyboard it** and the script becomes clips on a canvas. Star (`S`), reject (`R`) or comment on a clip; select (`V`) or pan (`H`, or hold Space); `⌘G` groups. Takes of one idea stack as A/B/C.
+4. **Previews.** When the board is settled, Claude renders full cuts. Comment at a moment, make a vertical short, and mark the board published.
+
+Your marks and comments go with your next message. **Don't send** keeps them on the board without sending.
 
 ## Your subscription, never an API key
 
-The app starts the `claude` command on your machine, as you would in a terminal. To make sure that uses your Claude plan:
+Edie starts the `claude` or `codex` command on your Mac, as you would in a terminal. The model you pick decides which: a GPT model runs on Codex, the rest on Claude Code. To be sure a round uses your plan:
 
-- every variable that would switch Claude Code to an API key, a token or another provider is removed from the environment it starts with;
-- before each round, `claude auth status` must report a claude.ai login, and the top bar shows your plan;
-- a round stops at once if Claude Code reports it would use an API key.
+- every variable that would switch the agent to an API key, a token or another provider is removed from the environment it starts with;
+- before each round the agent must report a plan login (`claude auth status` a claude.ai login, `codex login status` a ChatGPT login), and the top bar shows the plan in use;
+- a Claude round stops at once if Claude Code reports it would use an API key; a Codex round is started so that only a ChatGPT login is accepted.
 
-Each person who uses the app runs it on their own plan, signed in with their own account. Usage counts against that plan's limits. See Anthropic's [terms for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) for what your plan covers.
-
-## Product usage data
-
-Edie sends small anonymous usage events (a hashed random install id, the model and effort of a round, how long it took, which features were used), never your prompts, replies, footage, names or paths. Turn it off with `DO_NOT_TRACK=1`. See [TELEMETRY.md](TELEMETRY.md).
-
-## Using it
-
-- **Canvas**: every card is a clip or a still. Hover to play; star (`S`), reject (`R`) or comment. Takes of one idea stack into one card with A/B/C tabs. Enlarge a clip to watch it big and step through the board with the arrow keys.
-- **Tools**: select (`V`) or hand (`H`, or hold Space). Double-click for a note, paste an image or a link for a reference, drop files. Select cards and press `⌘G` to group them; drag a group by its name and its cards come along.
-- **Claude**: the side panel is the session. Your marks and comments go with your next message. Pick the model and how long it thinks; ask questions while it works and they go when the round ends.
-- **Previews**: full renders, newest first, each with its place on disk. Pause where something is off and comment at that moment.
+Usage counts against your plan's limits. See [Anthropic's](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's terms for what your plan covers. On Codex, research is done by the agent itself; the side-by-side research scouts are a Claude Code feature.
 
 ## A board folder
 
-- `board.json`: the board. Claude edits it directly and the app shows each save as it lands.
-- `samples/`: the short clips and stills Claude makes. `refs/`: what you paste or drop. `renders/`: full previews.
-- `.board/`: rounds, the Claude session, and the snapshot each round's changes are measured against.
+- `board.json`: the board. Claude edits it directly and Edie shows each save as it lands.
+- `samples/`: the clips and stills Claude makes. `refs/`: what you paste or drop. `renders/`: full previews.
+- `.board/`: rounds, the Claude session, and what was last sent.
 
-Keep boards outside folders iCloud syncs with "Optimize Mac Storage": macOS may offload clips, and an offloaded clip shows black until it downloads again.
+New boards go in `~/Movies/Edie`. Keep boards out of folders iCloud syncs with "Optimize Mac Storage": macOS may offload a clip, and it shows black until it downloads again.
+
+## Product usage data
+
+Edie sends small anonymous usage events (a hashed random install id, the model and effort of a round, how long it took, which features were used), never your prompts, replies, footage, names or paths. Turn it off with `DO_NOT_TRACK=1`. [TELEMETRY.md](./TELEMETRY.md) lists every event.
+
+## Feedback and contributing
+
+- Found a bug? [Open an issue](https://github.com/casuro/edie/issues) with the steps to see it.
+- Small, focused pull requests are welcome. For anything bigger, open an issue first.
 
 ## Credits
 
-- Chat parts from [Kokonut UI](https://kokonutui.com) (MIT): AI Prompt, AI Model Selector, AI Loading. The canvas is [React Flow](https://reactflow.dev) (MIT). Icons are [Phosphor](https://phosphoricons.com) (MIT). Type is Funnel Sans and Geist Mono (SIL OFL).
-- The Claude mark is Anthropic's, from [svglogos.dev](https://svglogos.dev).
-- This project is not made or endorsed by Anthropic.
+- Chat parts from [Kokonut UI](https://kokonutui.com) (MIT): AI Prompt, AI Model Selector, AI Loading, Agent Lanes. The canvas is [React Flow](https://reactflow.dev) (MIT). Icons are [Phosphor](https://phosphoricons.com) (MIT). Type is Funnel Sans and Geist Mono (SIL OFL).
+- The Claude mark is Anthropic's, from [svglogos.dev](https://svglogos.dev). Edie is not made or endorsed by Anthropic.
 
 ## License
 
-[MIT](LICENSE)
+The source code is licensed under the [MIT License](./LICENSE). The license covers the code, not the Edie name or logo: if you publish a fork, give it your own name and branding.

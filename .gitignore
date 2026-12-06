@@ -6,3 +6,4 @@ samples/
 refs/
 .board/
 dist-next
+.astro

@@ -4,6 +4,8 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const claude = require("./claude.cjs");
 const telemetry = require("./telemetry.cjs");
+const codex = require("./codex.cjs");
+const { handoff } = require("./handoff.cjs");
 
 // media://f/<encoded path inside the open project> serves the project's own files, with ranges for video.
 protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
@@ -145,6 +147,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
+  telemetry.setUserOff(loadState().usageData === false);
   telemetry.start();
   telemetry.track("app.open", { boards: (loadState().recent || []).length });
   protocol.handle("media", async (req) => {
@@ -175,6 +178,112 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle("auth", () => claude.authStatus());
+  ipcMain.handle("codexAuth", () => codex.authStatus());
+  // What each agent offers on this plan, asked of the agents themselves. Codex only when it is ready to run.
+  ipcMain.handle("models", async () => {
+    const [c, ready] = await Promise.all([claude.models(), codex.authStatus()]);
+    return { claude: c, codex: ready.ok ? await codex.models() : [] };
+  });
+
+  // Settings: what the window cannot know by itself.
+  const USAGE = () => path.join(app.getPath("userData"), "usage.jsonl");
+  ipcMain.handle("settings", async () => ({
+    version: app.getVersion(),
+    boardsDir: path.join(app.getPath("videos"), "Edie").replace(app.getPath("home"), "~"),
+    usageData: await telemetry.state(),
+    claude: await claude.authStatus(),
+    codex: codex.status(),
+  }));
+  ipcMain.handle("setUsageData", async (_e, on) => { saveState({ usageData: Boolean(on) }); telemetry.setUserOff(!on); return telemetry.state(); });
+  ipcMain.handle("revealBoards", () => { const d = path.join(app.getPath("videos"), "Edie"); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+  // Usage, read on this Mac only and sent nowhere:
+  // - rounds and time from each remembered board's own log;
+  // - tokens per model from Claude Code's session logs for those boards (helpers included);
+  // - cost as Claude Code reported it, for rounds run since Edie began keeping it.
+  const scanned = new Map(); // session log -> { key, rows }
+  const sessionRows = (file) => {
+    const st = fs.statSync(file), key = `${st.mtimeMs}:${st.size}`, hit = scanned.get(file);
+    if (hit && hit.key === key) return hit.rows;
+    const byMessage = new Map(); // one message is logged once per part; the last copy has its final counts
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      if (!line.includes('"usage"')) continue;
+      let m; try { m = JSON.parse(line); } catch { continue; }
+      const u = m.message?.usage; if (m.type !== "assistant" || !u || !m.message.id) continue;
+      byMessage.set(m.message.id, { at: Date.parse(m.timestamp) || 0, model: m.message.model || "unknown", input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0 });
+    }
+    const rows = [...byMessage.values()].filter((r) => r.model !== "<synthetic>");
+    scanned.set(file, { key, rows });
+    return rows;
+  };
+  const sessionLogs = (dir) => {
+    const root = path.join(app.getPath("home"), ".claude", "projects", dir.replace(/[^a-zA-Z0-9]/g, "-"));
+    const out = [];
+    const walk = (d, depth) => { let list; try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of list) { const p = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(p, depth + 1); else if (e.name.endsWith(".jsonl")) out.push(p); } };
+    walk(root, 0);
+    return out;
+  };
+  // API list prices, as T3 Code does it: LiteLLM's public price list, kept for a day. Only Anthropic's
+  // own entries are kept. Nothing about this Mac is sent; it is a plain download.
+  const PRICES = () => path.join(app.getPath("userData"), "prices.json");
+  const PRICE_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
+  let pricesNow = null;
+  const prices = async () => {
+    const kept = pricesNow || readJSON(PRICES(), null);
+    if (kept && kept.v === 2 && Date.now() - Date.parse(kept.at) < 86400000) return (pricesNow = kept);
+    try {
+      const res = await fetch(PRICE_URL, { signal: AbortSignal.timeout(15000) });
+      const all = await res.json();
+      const models = {};
+      for (const [id, e] of Object.entries(all)) {
+        if (!["anthropic", "openai"].includes(e?.litellm_provider) || !/^(claude|gpt)-/.test(id) || typeof e.input_cost_per_token !== "number" || typeof e.output_cost_per_token !== "number") continue;
+        models[id] = { input: e.input_cost_per_token, output: e.output_cost_per_token, cacheRead: e.cache_read_input_token_cost ?? e.input_cost_per_token, cacheWrite: e.cache_creation_input_token_cost ?? e.input_cost_per_token };
+      }
+      pricesNow = { v: 2, at: new Date().toISOString(), models };
+      fs.writeFileSync(PRICES(), JSON.stringify(pricesNow));
+      return pricesNow;
+    } catch { return kept || { at: null, models: {} }; } // offline: the last list, or none
+  };
+  const rateFor = (list, id) => list[id] || list[id.replace(/-\d{8}$/, "")] || Object.entries(list).find(([k]) => id.startsWith(k))?.[1] || null;
+
+  ipcMain.handle("usage", async (_e, range) => {
+    const hours = { "24h": 24, "7d": 168, "30d": 720, "90d": 2160 }[range] || 24;
+    const now = Date.now(), from = now - hours * 3600000;
+    const hourly = hours === 24, step = hourly ? 3600000 : 86400000;
+    // Buckets end at the current hour or day, so the last one is still filling.
+    const edge = (t) => { const d = new Date(t); if (hourly) d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const first = edge(from) + (edge(from) < from ? step : 0), buckets = [];
+    for (let t = first; t <= now; t += step) buckets.push({ t, tokens: 0, cost: 0 });
+    const list = (await prices()).models;
+    const zero = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    const tokens = zero(), cost = zero(), models = {}, providers = {};
+    let rounds = 0, ms = 0, savings = 0, unpriced = 0;
+    const add = (row, provider) => {
+      const rate = rateFor(list, row.model), m = (models[row.model] ||= { provider, tokens: 0, cost: 0 }), pr = (providers[provider] ||= { tokens: 0, cost: 0 });
+      let rowCost = 0, rowTokens = 0;
+      for (const k of ["input", "output", "cacheRead", "cacheWrite"]) { tokens[k] += row[k]; rowTokens += row[k]; if (rate) { cost[k] += row[k] * rate[k]; rowCost += row[k] * rate[k]; } }
+      if (rate) savings += row.cacheRead * (rate.input - rate.cacheRead); else unpriced += rowTokens;
+      m.tokens += rowTokens; m.cost += rowCost; pr.tokens += rowTokens; pr.cost += rowCost;
+      const b = buckets[Math.floor((row.at - first) / step)]; if (b) { b.tokens += rowTokens; b.cost += rowCost; }
+    };
+    const dirs = (loadState().recent || []).map((r) => r.dir);
+    for (const dir of dirs) {
+      for (const round of readJSON(path.join(dir, ".board", "meta.json"), { log: [] }).log || []) {
+        const at = Date.parse(round.at); if (!at || at < from) continue;
+        rounds++; ms += round.end ? Math.max(0, Date.parse(round.end) - at) : 0;
+      }
+      for (const file of sessionLogs(dir)) {
+        let rows = []; try { rows = sessionRows(file); } catch { /* unreadable log: skip it */ }
+        for (const row of rows) if (row.at >= from) add(row, "claude");
+      }
+    }
+    // Codex's side: its own session logs for the same board folders.
+    try { for (const row of codex.usageRows(dirs, from)) add(row, "codex"); } catch { /* no Codex logs */ }
+    const sum = (o) => o.input + o.output + o.cacheRead + o.cacheWrite;
+    return { range: range || "24h", hourly, rounds, ms, tokens, cost, totalTokens: sum(tokens), totalCost: sum(cost), savings, unpriced, buckets,
+      providers: Object.entries(providers).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.cost - a.cost || b.tokens - a.tokens),
+      models: Object.entries(models).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.cost - a.cost || b.tokens - a.tokens) };
+  });
+  ipcMain.handle("limits", async (_e, fresh) => ({ claude: await claude.usageLimits(Boolean(fresh)), codex: codex.status().signedIn ? codex.usageLimits() : null }));
   // A page's preview picture (og:image / twitter:image), for the mood board's finds. Only http(s),
   // a short wait, the first part of the page; remembered, so each page is asked once.
   const previews = new Map();
@@ -308,7 +417,10 @@ app.whenReady().then(() => {
 
   ipcMain.handle("ask", async (_e, { message, model, effort }) => {
     if (!project || job) return { ok: false, reason: job ? "Claude is already working." : "Open a board first." };
-    const auth = await claude.authStatus();
+    // The model picked says which subscription runs the round: a GPT model is Codex, the rest Claude.
+    const onCodex = /^gpt-/.test(model || "");
+    const runner = onCodex ? codex : claude, sessionKey = onCodex ? "codexSessionId" : "sessionId";
+    const auth = await runner.authStatus();
     if (!auth.ok) return { ok: false, reason: auth.reason };
 
     const board = readJSON(boardPath(), null);
@@ -320,8 +432,11 @@ app.whenReady().then(() => {
     const changes = changesSince(prev, board);
     const first = !board.script && board.nodes.length === 0; // nothing made yet: no script, no storyboard
 
+    // An agent that missed rounds (the person switched agents, or its session is new) is told what was said.
+    const earlier = handoff(meta.log || [], onCodex ? "codex" : "claude", Boolean(meta[sessionKey]));
     const prompt = [
       `Round ${round}.`,
+      earlier,
       first ? `This is a new board. Start it as the instructions say for a first round: name it, research, then write the script.${board.sources.length ? " Footage is attached." : ""}` : "",
       board.brief && first ? `Brief: ${board.brief}` : "",
       board.sources.length && first ? `Sources:\n${board.sources.map((s) => `- ${s}`).join("\n")}` : "",
@@ -339,7 +454,7 @@ app.whenReady().then(() => {
     const rendersBefore = listDrafts().length;
     const helpers = new Set();
     let usage = null, outcome = "error";
-    const entry = { round, at: new Date().toISOString(), message: message || "", changes, events: [] };
+    const entry = { round, at: new Date().toISOString(), provider: onCodex ? "codex" : "claude", model: model || "", message: message || "", changes, events: [] };
     meta.round = round;
     meta.log = [...(meta.log || []), entry];
     const persist = () => fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
@@ -347,11 +462,11 @@ app.whenReady().then(() => {
     send("pending", []);
 
     const dirs = [...new Set((board.sources || []).map((s) => path.dirname(s)).filter((d) => fs.existsSync(d)))];
-    job = claude.run({
-      cwd: project, prompt, system: SYSTEM, sessionId: meta.sessionId, addDirs: dirs, model, effort,
+    job = runner.run({
+      cwd: project, prompt, system: SYSTEM, sessionId: meta[sessionKey], addDirs: dirs, model, effort,
       onEvent: (ev) => {
-        if (ev.kind === "session") { meta.sessionId = ev.sessionId; persist(); }
-        if (ev.kind === "done" && ev.sessionId) meta.sessionId = ev.sessionId;
+        if (ev.kind === "session") { meta[sessionKey] = ev.sessionId; persist(); }
+        if (ev.kind === "done" && ev.sessionId) meta[sessionKey] = ev.sessionId;
         if (ev.kind === "done") { usage = ev.usage || null; outcome = ev.ok ? "ok" : "error"; }
         if (ev.kind === "error" && /^Stopped\.?$/.test(ev.text || "")) outcome = "stopped";
         if (ev.kind === "error" && /^Stopped: /.test(ev.text || "")) outcome = "blocked"; // a subscription guard stopped it
@@ -375,11 +490,13 @@ app.whenReady().then(() => {
           send("pending", pendingLines());
           const renders = Math.max(0, listDrafts().length - rendersBefore);
           telemetry.track("turn.completed", {
-            model: telemetry.catalogModel(model), effort: telemetry.catalogEffort(effort), plan: auth.plan, trigger, outcome,
-            durationMs: Date.now() - started, helpers: helpers.size, renders, round,
+            provider: onCodex ? "codex" : "claude", model: telemetry.catalogModel(model), effort: telemetry.catalogEffort(effort), plan: String(auth.plan || "").toLowerCase(), trigger, outcome,
+            durationMs: Date.now() - started, helpers: helpers.size, renders, round, handoff: Boolean(earlier),
             ...(usage ? { inputTokens: usage.input, outputTokens: usage.output, cacheReadTokens: usage.cacheRead, cacheWriteTokens: usage.cacheWrite, steps: usage.turns } : {}),
           });
           for (let i = 0; i < renders; i++) telemetry.track("render.created");
+          // Kept on this Mac for Settings > Usage; never sent anywhere.
+          try { fs.appendFileSync(path.join(app.getPath("userData"), "usage.jsonl"), JSON.stringify({ at: entry.at, provider: onCodex ? "codex" : "claude", model: model || "default", effort: effort || "default", ms: Date.now() - started, outcome, input: usage?.input || 0, output: usage?.output || 0, cacheRead: usage?.cacheRead || 0, cacheWrite: usage?.cacheWrite || 0, ...(usage ? { cost: usage.cost || 0, models: usage.models || {} } : {}) }) + "\n"); } catch { /* not worth failing a round */ }
         }
         send("claude", { round, ...ev });
       },

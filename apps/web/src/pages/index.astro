@@ -1,0 +1,232 @@
+---
+import "@fontsource-variable/fraunces/full.css";
+import "@fontsource-variable/funnel-sans";
+import "@fontsource-variable/geist-mono";
+import "../styles/site.css";
+import { siYoutube, siInstagram, siTiktok, siFacebook, siMeta, siX, siThreads, siSnapchat, siPinterest } from "simple-icons";
+
+const platforms = [siYoutube, siInstagram, siTiktok, siFacebook, siMeta, siX, siThreads, siSnapchat, siPinterest];
+
+const repo = "https://github.com/casuro/edie";
+const site = "https://edie-9pt.pages.dev";
+const title = "Edie: the free video studio for the AI you already have";
+const description =
+  "Edie turns an idea and your footage into a script, a storyboard and a finished cut. Free and open source, it runs on your own AI subscription: no credits, no account, no bill from us.";
+
+const shapes = [
+  { id: "film", name: "Launch film", ratio: "16:9", src: "/demo/film.mp4", line: ["From one idea,", "a finished film."] },
+  { id: "short", name: "Vertical short", ratio: "9:16", src: "/demo/short.mp4", line: ["The same cut,", "made for the feed."] },
+  { id: "square", name: "Square post", ratio: "1:1", src: "/demo/film.mp4", line: ["And once more,", "for the grid."] },
+];
+const frames = [
+  { n: "01", tag: "SAY IT", name: "Start with a sentence", body: "Say what you want to make and drop in your footage. That is the whole brief.", shot: "/shots/home.webp", alt: "Edie's home screen with a prompt and recent boards" },
+  { n: "02", tag: "SCRIPT", name: "A script, with taste", body: "Scouts find real references. You like what fits; the script follows your taste, line by line.", shot: "/shots/script.webp", alt: "Inspiration cards beside a six-beat script" },
+  { n: "03", tag: "BOARD", name: "A storyboard you can play", body: "Every beat becomes a small clip on a free canvas. Comment on one clip and only that clip changes.", shot: "/shots/storyboard.webp", alt: "Clips grouped into Open, Middle and End on a canvas" },
+  { n: "04", tag: "CUT", name: "Previews, fixed at the second", body: "Pause where something is off and say what to change. Then ask for the vertical version.", shot: "/shots/previews.webp", alt: "A vertical cut playing in a phone view with comments under it" },
+];
+const receipt = [
+  ["Edie, the app", "$0"],
+  ["Account", "none"],
+  ["Credits", "none"],
+  ["Watermark", "none"],
+  ["Uploads of your footage", "none"],
+  ["Your AI plan", "already yours"],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={`${site}/shots/hero.webp`} />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="22" height="22" />Edie</a>
+      <nav>
+        <a href="#shapes">Formats</a>
+        <a href="#how">Why Edie</a>
+        <a href="#free">Free</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+      <a class="pill" href="#install">Get Edie</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="badge rise" style="--d:0">Beta</p>
+        <h1>
+          <span class="rise" style="--d:1">The free video studio</span>
+          <em class="rise" style="--d:2">for the AI you already have.</em>
+        </h1>
+        <p class="lede rise" style="--d:3">
+          Go from one sentence to a script, a storyboard and a finished cut on one board. Bring your own subscription.
+          Fork the whole thing.
+        </p>
+        <div class="ctas rise" style="--d:4">
+          <a class="btn primary big" href="#install">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c-.03-2.7 2.2-3.99 2.3-4.05-1.25-1.83-3.2-2.08-3.9-2.11-1.66-.17-3.24.98-4.08.98-.84 0-2.14-.96-3.52-.93-1.81.03-3.48 1.05-4.41 2.67-1.88 3.26-.48 8.08 1.35 10.73.9 1.3 1.96 2.75 3.36 2.7 1.35-.05 1.86-.87 3.49-.87 1.63 0 2.09.87 3.52.84 1.45-.03 2.37-1.32 3.26-2.62 1.03-1.5 1.45-2.96 1.48-3.03-.03-.02-2.83-1.09-2.85-4.31ZM14.37 4.6c.74-.9 1.24-2.14 1.1-3.38-1.07.04-2.36.71-3.13 1.61-.69.8-1.29 2.07-1.13 3.29 1.19.09 2.41-.61 3.16-1.52Z"/></svg>
+            Get Edie for macOS
+          </a>
+          <a class="code" href={repo}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            Read the code on GitHub <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        <div class="stagewrap photo sunset rise" style="--d:5">
+          <video class="win" id="demo" src="/demo/edie.mp4" poster="/demo/edie.webp" width="1600" height="1000" muted loop playsinline preload="metadata"
+            aria-label="A recording of Edie: opening a board, liking an inspiration, playing the storyboard and commenting on a preview"></video>
+        </div>
+      </section>
+
+      <section class="post">
+        <h2 class="small">Post it everywhere.</h2>
+        <ul class="logos reveal">
+          {platforms.map((p) => (
+            <li><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg><span>{p.title}</span></li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="shapes" class="shapes">
+        <header class="sec-head">
+          <p class="mono">Formats</p>
+          <h2>One cut, <em>every shape.</em></h2>
+        </header>
+        <div class="shape-panel photo hills reveal">
+          <div class="seg">
+            {shapes.map((s, i) => (
+              <button type="button" class={i === 0 ? "shape on" : "shape"} data-shape={s.id}>{s.name}<span>{s.ratio}</span></button>
+            ))}
+          </div>
+          <div class="shape-stage">
+            <div class="shape-card" id="shape-card" data-shape="film">
+              {shapes.map((s) => (
+                <div class="shape-view" data-shape={s.id}><video src={s.src} muted loop playsinline preload="none"></video></div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="how">
+        <header class="sec-head wide">
+          <p class="mono">Why Edie</p>
+          <h2>Spend your time creating, <em>not editing.</em></h2>
+        </header>
+        <div class="tour reveal">
+          <div class="tour-stage photo dusk">
+            {frames.map((f, i) => (
+              <img class={i === 0 ? "tour-shot on" : "tour-shot"} data-i={i} src={f.shot} alt={f.alt} loading="lazy" />
+            ))}
+          </div>
+          <div class="tour-list">
+            {frames.map((f, i) => (
+              <button type="button" class={i === 0 ? "tour-item on" : "tour-item"} data-i={i}>
+                <h3>{f.name}</h3>
+                <p>{f.body}</p>
+                <i class="bar"></i>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="free" class="free">
+        <div class="free-text reveal">
+          <p class="mono">The price</p>
+          <h2>Truly free. <em>Not free-trial free.</em></h2>
+          <div class="ai">
+            <span class="ai-chip live">Claude · works today</span>
+            <span class="ai-chip live">Codex · works today</span>
+            <span class="ai-chip">More agents · it's open source</span>
+          </div>
+        </div>
+        <div class="costs reveal" aria-label="What Edie costs">
+          {receipt.map(([k, v]) => (
+            <p class="row"><span>{k}</span><b>{v}</b></p>
+          ))}
+          <p class="row total"><span>Total</span><b>$0</b></p>
+        </div>
+      </section>
+
+      <section id="install" class="install">
+        <header class="sec-head center">
+          <p class="mono">Install</p>
+          <h2>Four commands, <em>then make something.</em></h2>
+        </header>
+        <div class="term reveal">
+          <div class="term-bar"><span></span><span></span><span></span><button type="button" id="copy">Copy</button></div>
+          <pre><code><span class="line"><span class="prompt">$</span>git clone https://github.com/casuro/edie
+</span><span class="line"><span class="prompt">$</span>cd edie/apps/desktop
+</span><span class="line"><span class="prompt">$</span>bun install
+</span><span class="line"><span class="prompt">$</span>bun run start
+</span></code></pre>
+        </div>
+        <p class="fine">
+          Needs a Mac, <a href="https://ffmpeg.org">ffmpeg</a>, <a href="https://bun.sh">Bun</a>, and <a href="https://claude.com/product/claude-code">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a> signed in to your plan.
+          Edie sends small anonymous usage events, never your prompts, footage or names.{" "}
+          <a href={`${repo}/blob/main/TELEMETRY.md`}>See what is sent</a>. <code>DO_NOT_TRACK=1</code> turns it off.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="20" height="20" />Edie</a>
+      <span class="links">
+        <a href={repo}>GitHub</a>
+        <a href={`${repo}/issues`}>Report a problem</a>
+        <a href={`${repo}/blob/main/LICENSE`}>MIT License</a>
+        <a href="https://casuro.ai">Made by Casuro</a>
+      </span>
+    </footer>
+
+    <script>
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // Scroll reveals.
+      const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))), { threshold: 0.15 });
+      document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+      // Videos play only while on screen.
+      const vio = new IntersectionObserver((es) => es.forEach((e) => { const v = e.target as HTMLVideoElement; if (e.isIntersecting && !still) v.play().catch(() => {}); else v.pause(); }), { threshold: 0.2 });
+      document.querySelectorAll("video").forEach((v) => vio.observe(v));
+
+      // One cut, three shapes: pick one, or let it turn by itself.
+      const card = document.getElementById("shape-card")!;
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>(".shape")];
+      let auto = !still;
+      const pick = (id: string) => { card.dataset.shape = id; buttons.forEach((b) => b.classList.toggle("on", b.dataset.shape === id)); };
+      buttons.forEach((b) => { const go = () => { auto = false; pick(b.dataset.shape!); }; b.addEventListener("click", go); b.addEventListener("mouseenter", go); });
+      setInterval(() => { if (!auto) return; const i = buttons.findIndex((b) => b.classList.contains("on")); pick(buttons[(i + 1) % buttons.length].dataset.shape!); }, 3600);
+
+      // How it goes: four steps that turn by themselves; a click picks one.
+      const items = [...document.querySelectorAll<HTMLButtonElement>(".tour-item")];
+      const shots = [...document.querySelectorAll<HTMLElement>(".tour-shot")];
+      let step = 0, timer = 0;
+      const show = (i: number) => { step = i; items.forEach((el, k) => el.classList.toggle("on", k === i)); shots.forEach((el, k) => el.classList.toggle("on", k === i)); };
+      const run = () => { clearInterval(timer); if (!still) timer = window.setInterval(() => show((step + 1) % items.length), 5000); };
+      items.forEach((el, i) => el.addEventListener("click", () => { show(i); run(); }));
+      run();
+
+      const copy = document.getElementById("copy");
+      copy?.addEventListener("click", async () => {
+        const text = [...document.querySelectorAll(".term .line")].map((l) => l.textContent?.replace(/^\$/, "").trim()).join("\n");
+        await navigator.clipboard.writeText(text);
+        copy.textContent = "Copied";
+        setTimeout(() => (copy.textContent = "Copy"), 1400);
+      });
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 import {
-  CheckIcon, MonitorIcon, MoonIcon, SunIcon,
+  GearSixIcon,
   ArrowsInIcon, CursorIcon, FolderOpenIcon, HandIcon, LinkSimpleIcon, MinusIcon, NotePencilIcon, PlusIcon, SelectionPlusIcon, SidebarSimpleIcon,
 } from "@phosphor-icons/react";
 import {
@@ -13,10 +13,10 @@ import { Drafts } from "./Drafts";
 import { ScriptView } from "./Script";
 import { BoardsSidebar, Home } from "./Home";
 import { SideSlide } from "./SideSlide";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { AGENT_DEFAULT_WIDTH, AgentPanel, DEFAULT_CHOICE, knownChoice } from "./AgentPanel";
+import { SettingsDialog } from "./Settings";
+import { AGENT_DEFAULT_WIDTH, AgentPanel, DEFAULT_CHOICE, knownChoice, modelsFrom, onCodex } from "./AgentPanel";
 import type { ModelSelection } from "@/components/kokonutui/ai-model-selector";
-import { uid, type Auth, type Board, type Card, type Meta, type Recent, type Round } from "./types";
+import { uid, type AgentModel, type Auth, type Board, type Card, type Meta, type Recent, type Round } from "./types";
 
 type RF = RFNode<CardData>;
 type Tool = "select" | "hand";
@@ -111,6 +111,12 @@ function BoardView() {
   // Theme: System (follows macOS), Light or Dark; remembered. Casuro's tokens switch on .dark.
   const [theme, setTheme] = useState<"system" | "light" | "dark">(() => (localStorage.getItem("theme") as "light" | "dark" | null) ?? "system");
   const [dark, setDark] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Codex is offered when its command is installed and signed in with a ChatGPT plan.
+  const [codexAuth, setCodexAuth] = useState<Auth | null>(null);
+  // The model menu is what the agents themselves list for this plan; a built-in list stands in until they answer.
+  const [listed, setListed] = useState<{ claude: AgentModel[]; codex: AgentModel[] } | null>(null);
+  const models = useMemo(() => modelsFrom(listed, Boolean(codexAuth?.ok)), [listed, codexAuth]);
   useEffect(() => {
     localStorage.setItem("theme", theme);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -123,6 +129,12 @@ function BoardView() {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [theme]);
+  useEffect(() => {
+    if (!listed || !codexAuth) return;
+    const m = models.find((x) => x.id === choice.model);
+    if (!m) setChoice(models.find((x) => x.id === DEFAULT_CHOICE.model) ? DEFAULT_CHOICE : { model: models[0].id, effort: models[0].defaultEffort ?? "high" });
+    else if (m.efforts.length && !m.efforts.some((e) => e.id === choice.effort)) setChoice({ model: m.id, effort: m.defaultEffort ?? m.efforts[0].id });
+  }, [listed, codexAuth, models]); // eslint-disable-line react-hooks/exhaustive-deps -- runs when the lists arrive, not on every pick
   const restored = useRef(false);
   const [recent, setRecent] = useState<Recent[] | null>(null);
   useEffect(() => { if (!dir) window.api.recent().then(setRecent); }, [dir]);
@@ -134,6 +146,8 @@ function BoardView() {
 
   useEffect(() => {
     window.api.auth().then(setAuth);
+    window.api.codexAuth().then(setCodexAuth);
+    window.api.models().then(setListed);
     // The board named at launch opens once; this effect runs again when the canvas remounts.
     if (!restored.current) { restored.current = true; window.api.restore().then(load); }
     const offs = [
@@ -363,7 +377,9 @@ function BoardView() {
     if (b) await window.api.save(b);
     setBusy(true);
     setAgentOpen(true);
-    const r = await window.api.ask(message, choice.model, choice.effort);
+    // Effort goes only to a model that takes it, at a level it has.
+    const picked = models.find((m) => m.id === choice.model);
+    const r = await window.api.ask(message, choice.model, picked && !picked.efforts.some((e) => e.id === choice.effort) ? picked.defaultEffort : choice.effort);
     if (!r.ok) { setBusy(false); setError(r.reason ?? "Could not start Claude."); window.api.auth().then(setAuth); return; }
     // Show what was sent at once, before Claude's first word.
     setMeta((m) => {
@@ -419,7 +435,11 @@ function BoardView() {
             <img src="logo.svg" alt="" width={18} height={18} />Edie
           </button>
           {board && <><span className="crumb">/</span><BoardName title={board.title} busy={busy} onRename={(title) => setBoard((b) => ({ ...b, title }))} /></>}
-          {auth && (
+          {onCodex(choice.model) ? codexAuth && (
+            <span className={codexAuth.ok ? "plan-badge" : "plan-badge bad"} title={codexAuth.ok ? "Codex is signed in with your ChatGPT plan. Runs use your subscription, never an API key." : codexAuth.reason}>
+              {codexAuth.ok ? "ChatGPT plan" : "Codex not ready"}
+            </span>
+          ) : auth && (
             <span className={auth.ok ? "plan-badge" : "plan-badge bad"} title={auth.ok ? `Claude Code signed in as ${auth.email}. Runs use your subscription, never an API key.` : auth.reason}>
               {auth.ok ? `Claude ${auth.plan}` : "Claude not signed in"}
             </span>
@@ -433,18 +453,7 @@ function BoardView() {
           </div>
         )}
         <div className="actions">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="icon-btn" title="Appearance">{theme === "dark" ? <MoonIcon size={15} /> : theme === "light" ? <SunIcon size={15} /> : <MonitorIcon size={15} />}</button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={6} className="w-40 min-w-0 rounded-xl p-1">
-              {([["system", "System", MonitorIcon], ["light", "Light", SunIcon], ["dark", "Dark", MoonIcon]] as const).map(([id, label, Icon]) => (
-                <DropdownMenuItem key={id} onSelect={() => setTheme(id)} className="h-7 cursor-pointer gap-2 rounded-md px-2 text-[13px]">
-                  <Icon size={14} /><span className="flex-1">{label}</span>{theme === id && <CheckIcon size={13} />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button className="icon-btn" title="Settings" onClick={() => setSettingsOpen(true)}><GearSixIcon size={16} /></button>
           {dir && <button className="icon-btn" title="Open a board" onClick={() => window.api.open().then(load)}><FolderOpenIcon size={16} /></button>}
           {!dir && (
             <button className={boardsOpen ? "icon-btn on" : "icon-btn"} title={boardsOpen ? "Hide boards" : "Show boards"} onClick={() => setBoardsOpen(!boardsOpen)}>
@@ -452,9 +461,9 @@ function BoardView() {
             </button>
           )}
           {dir && (
-            <button className={agentOpen ? "agent-toggle on" : "agent-toggle"} title="Claude" onClick={() => setAgentOpen(!agentOpen)}>
+            <button className={agentOpen ? "agent-toggle on" : "agent-toggle"} title={onCodex(choice.model) ? "Codex" : "Claude"} onClick={() => setAgentOpen(!agentOpen)}>
               {busy ? <i className="dot live" /> : auth && !auth.ok ? <i className="dot err" /> : null}
-              Claude{pending.length > 0 && !busy ? <span className="n">{pending.length}</span> : null}
+              {onCodex(choice.model) ? "Codex" : "Claude"}{pending.length > 0 && !busy ? <span className="n">{pending.length}</span> : null}
               <SidebarSimpleIcon size={16} mirrored />
             </button>
           )}
@@ -462,7 +471,7 @@ function BoardView() {
       </header>
 
       {!dir ? (
-        <Home recent={recent} choice={choice} onChoice={setChoice} onOpen={load} onStart={(r) => { if (!r) return; load(r); void ask("", r.board); }} />
+        <Home recent={recent} models={models} choice={choice} onChoice={setChoice} onOpen={load} onStart={(r) => { if (!r) return; load(r); void ask("", r.board); }} />
       ) : (
         <div className="panel-body">
         {tab === "script" && board ? <ScriptView board={board} setBoard={setBoard} busy={busy} finds={finds} ask={(m) => { setAgentOpen(true); void ask(m); }} storyboard={() => { setAgentOpen(true); setTab("design"); void ask("Storyboard it: turn the script into the canvas, in the picked direction."); }} /> : tab === "drafts" && board ? <Drafts board={board} busy={busy} setBoard={setBoard} send={(m) => { setAgentOpen(true); setTab("design"); if (busy) setQueued((q) => [q, m].filter(Boolean).join("\n")); else ask(m); }} /> : (
@@ -537,7 +546,8 @@ function BoardView() {
       )}
       </main>
         {!dir && <SideSlide open={boardsOpen} width={agentWidth}><BoardsSidebar recent={recent} onOpen={load} width={agentWidth} forget={(d) => { window.api.forget(d); setRecent((r) => (r ?? []).filter((x) => x.dir !== d)); }} /></SideSlide>}
-        {dir && <SideSlide open={agentOpen} width={agentWidth}><AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={auth} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} /></SideSlide>}
+        {dir && <SideSlide open={agentOpen} width={agentWidth}><AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={onCodex(choice.model) ? codexAuth : auth} models={models} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} /></SideSlide>}
+        {settingsOpen && <SettingsDialog theme={theme} setTheme={setTheme} onClose={() => setSettingsOpen(false)} />}
 
     </div>
   );

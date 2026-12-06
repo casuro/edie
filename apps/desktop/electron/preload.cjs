@@ -8,6 +8,13 @@ const on = (ch) => (fn) => {
 
 contextBridge.exposeInMainWorld("api", {
   auth: () => ipcRenderer.invoke("auth"),
+  codexAuth: () => ipcRenderer.invoke("codexAuth"),
+  models: () => ipcRenderer.invoke("models"),
+  settings: () => ipcRenderer.invoke("settings"),
+  setUsageData: (on) => ipcRenderer.invoke("setUsageData", on),
+  revealBoards: () => ipcRenderer.invoke("revealBoards"),
+  usage: (range) => ipcRenderer.invoke("usage", range),
+  limits: (fresh) => ipcRenderer.invoke("limits", fresh),
   previewImage: (url) => ipcRenderer.invoke("previewImage", url),
   theme: (source) => ipcRenderer.invoke("theme", source),
   restore: () => ipcRenderer.invoke("restore"),

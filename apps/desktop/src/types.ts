@@ -34,15 +34,32 @@ export type Direction = { id: string; title: string; summary?: string; palette?:
 
 /** One thing Claude or a helper did. `parent` names the helper (its Task call) a step belongs to. */
 export type LogEvent = { kind: "text" | "tool" | "error" | "done-step"; text: string; tool?: string; id?: string; parent?: string; at?: number; agent?: string; task?: string };
-export type Round = { round: number; at: string; message: string; changes: string[]; events: LogEvent[]; done?: boolean; end?: string };
+export type Round = { /** Which agent ran it; rounds from before Codex have none and are Claude's. */ provider?: "claude" | "codex"; model?: string; round: number; at: string; message: string; changes: string[]; events: LogEvent[]; done?: boolean; end?: string };
 export type Meta = { round: number; log: Round[]; sessionId?: string };
 
+export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type UsageRange = "24h" | "7d" | "30d" | "90d";
+/** What Edie's rounds used in a period: tokens by type, their API list price, and when. */
+export type Usage = { range: UsageRange; hourly: boolean; rounds: number; ms: number; tokens: Tokens; cost: Tokens; totalTokens: number; totalCost: number; /** What cache reads saved against uncached input. */ savings: number; /** Tokens of models with no list price. */ unpriced: number; buckets: { t: number; tokens: number; cost: number }[]; providers: { id: "claude" | "codex"; tokens: number; cost: number }[]; models: { id: string; provider: "claude" | "codex"; tokens: number; cost: number }[] };
+export type LimitWindow = { id: string; label: string; note: string; percent: number; resetsAt: string | null };
+export type Limits = { ok: boolean; reason?: string; plan?: string; windows?: LimitWindow[]; extra?: { enabled: boolean; percent: number | null }; checkedAt?: string };
+export type UsageData = { on: boolean; locked: string | null };
+export type Settings = { version: string; boardsDir: string; usageData: UsageData; claude: Auth; codex: { installed: boolean; signedIn: boolean; plan: string | null } };
+/** A model as its agent lists it for this plan. */
+export type AgentModel = { id: string; name: string; description: string; efforts: string[]; defaultEffort?: string | null };
 export type Auth = { ok: boolean; plan?: string; tier?: string; email?: string; reason?: string };
 
 declare global {
   interface Window {
     api: {
       auth(): Promise<Auth>;
+      codexAuth(): Promise<Auth>;
+      models(): Promise<{ claude: AgentModel[]; codex: AgentModel[] }>;
+      settings(): Promise<Settings>;
+      setUsageData(on: boolean): Promise<UsageData>;
+      revealBoards(): Promise<void>;
+      usage(range: UsageRange): Promise<Usage>;
+      limits(fresh?: boolean): Promise<{ claude: Limits; codex: Limits | null }>;
       previewImage(url: string): Promise<string | null>;
       theme(source: "system" | "light" | "dark"): Promise<boolean>;
       restore(): Promise<{ dir: string; board: Board; meta: Meta } | null>;

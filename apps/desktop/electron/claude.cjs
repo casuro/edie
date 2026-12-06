@@ -123,8 +123,10 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEv
         }
       } else if (m.type === "result") {
         const u = m.usage || {};
+        // Per model, as Claude Code reports it: helpers run on their own model, so one round can use several.
+        const models = Object.fromEntries(Object.entries(m.modelUsage || {}).map(([id, x]) => [id, { input: x.inputTokens || 0, output: x.outputTokens || 0, cacheRead: x.cacheReadInputTokens || 0, cacheWrite: x.cacheCreationInputTokens || 0, cost: x.costUSD || 0 }]));
         onEvent({ kind: "done", ok: !m.is_error, text: m.is_error ? String(m.result || m.subtype) : "", sessionId: m.session_id,
-          usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, turns: m.num_turns || 0 } });
+          usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, turns: m.num_turns || 0, cost: m.total_cost_usd || 0, models } });
       }
     }
   });
@@ -134,6 +136,84 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEv
     onEvent({ kind: "closed" });
   });
   return { stop: () => stop("Stopped.") };
+}
+
+/**
+ * The plan's own limits, asked of Claude Code with a control request and no prompt, so it uses nothing.
+ * { ok, plan, windows: [{ id, label, percent, resetsAt }], extra: { enabled, percent } | null, checkedAt }
+ */
+let limitsCache = null;
+function usageLimits(fresh) {
+  if (!fresh && limitsCache && Date.now() - limitsCache.at < 60_000) return Promise.resolve(limitsCache.value);
+  return new Promise((resolve) => {
+    const bin = findClaude();
+    if (!bin) return resolve({ ok: false, reason: "The claude command was not found." });
+    const child = spawn(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], { env: cleanEnv(), cwd: os.tmpdir(), stdio: ["pipe", "pipe", "ignore"] });
+    let buf = "", done = false;
+    const finish = (value) => { if (done) return; done = true; clearTimeout(timer); child.kill("SIGTERM"); if (value.ok) limitsCache = { at: Date.now(), value }; resolve(value); };
+    const timer = setTimeout(() => finish({ ok: false, reason: "Claude Code did not answer in time." }), 20_000);
+    child.on("error", () => finish({ ok: false, reason: "Claude Code could not be started." }));
+    child.on("close", () => finish({ ok: false, reason: "Claude Code closed before answering." }));
+    child.stdout.on("data", (chunk) => {
+      buf += chunk;
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        let m; try { m = JSON.parse(line); } catch { continue; }
+        if (m.type !== "control_response") continue;
+        const r = m.response?.response ?? m.response ?? {};
+        if (m.response?.subtype === "error" || !r.rate_limits_available || !r.rate_limits) return finish({ ok: false, reason: "This sign-in has no plan limits to show." });
+        const rl = r.rate_limits, windows = [];
+        if (rl.five_hour && typeof rl.five_hour.utilization === "number") windows.push({ id: "session", label: "Session", note: "5-hour window", percent: rl.five_hour.utilization, resetsAt: rl.five_hour.resets_at || null });
+        for (const l of rl.limits || []) {
+          if (l.group !== "weekly" || typeof l.percent !== "number") continue;
+          const scope = l.scope?.model?.display_name;
+          windows.push({ id: scope ? `weekly-${scope}` : "weekly", label: scope ? `Weekly · ${scope}` : "Weekly", note: scope ? `${scope} only` : "All models", percent: l.percent_precise ?? l.percent, resetsAt: l.resets_at || null });
+        }
+        if (!windows.some((w) => w.id === "weekly") && rl.seven_day && typeof rl.seven_day.utilization === "number") windows.push({ id: "weekly", label: "Weekly", note: "All models", percent: rl.seven_day.utilization, resetsAt: rl.seven_day.resets_at || null });
+        const ex = rl.extra_usage;
+        finish({ ok: true, plan: r.subscription_type || "", windows, extra: ex?.is_enabled ? { enabled: true, percent: typeof ex.utilization === "number" ? ex.utilization : null } : { enabled: false, percent: null }, checkedAt: new Date().toISOString() });
+      }
+    });
+    child.stdin.write(JSON.stringify({ type: "control_request", request_id: "edie-usage", request: { subtype: "get_usage" } }) + "\n");
+  });
+}
+
+/**
+ * The models this plan offers, as Claude Code itself lists them (an `initialize` control request, no
+ * prompt). [{ id, name, description, efforts }] by full model id; aliases of one model are listed once.
+ */
+let modelsCache = null;
+function models() {
+  if (modelsCache && Date.now() - modelsCache.at < 600_000) return Promise.resolve(modelsCache.value);
+  return new Promise((resolve) => {
+    const bin = findClaude();
+    if (!bin) return resolve([]);
+    const child = spawn(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], { env: cleanEnv(), cwd: os.tmpdir(), stdio: ["pipe", "pipe", "ignore"] });
+    let buf = "", done = false;
+    const finish = (value) => { if (done) return; done = true; clearTimeout(timer); child.kill("SIGTERM"); if (value.length) modelsCache = { at: Date.now(), value }; resolve(value); };
+    const timer = setTimeout(() => finish([]), 20_000);
+    child.on("error", () => finish([]));
+    child.on("close", () => finish([]));
+    child.stdout.on("data", (chunk) => {
+      buf += chunk;
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        let m; try { m = JSON.parse(line); } catch { continue; }
+        if (m.type !== "control_response") continue;
+        const list = (m.response?.response ?? m.response ?? {}).models;
+        if (!Array.isArray(list)) return finish([]);
+        const seen = new Set(), out = [];
+        for (const x of list) {
+          const id = x.resolvedModel || x.value;
+          if (!id || x.value === "default" || seen.has(id)) continue; // "default" is another name for one below
+          seen.add(id);
+          out.push({ id, name: `Claude ${x.displayName || id}`, description: x.description || "", efforts: x.supportsEffort ? x.supportedEffortLevels || [] : [] });
+        }
+        finish(out);
+      }
+    });
+    child.stdin.write(JSON.stringify({ type: "control_request", request_id: "edie-models", request: { subtype: "initialize" } }) + "\n");
+  });
 }
 
 /** Scouts Claude sends out in parallel to find work worth learning from. Fast, read-only. */
@@ -165,4 +245,4 @@ function describeTool(c) {
   }
 }
 
-module.exports = { authStatus, run };
+module.exports = { authStatus, run, usageLimits, models };
