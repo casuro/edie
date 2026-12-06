@@ -1,10 +1,11 @@
+import { ArrowUpIcon, CaretLeftIcon, CaretRightIcon, ChatCircleIcon, CheckCircleIcon, FilmStripIcon, PlusIcon, StarIcon, StopIcon, WarningCircleIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { isImage, isVideo, mediaUrl, uid, type Board, type Card, type Meta } from "./types";
+import { isImage, isVideo, mediaUrl, uid, type Auth, type Board, type Card, type Meta, type Round } from "./types";
 
 const when = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const KIND: Record<Card["kind"], string> = { idea: "Idea", clip: "Clip", set: "Takes", reference: "Reference", quote: "Quote", question: "Question", note: "Note", section: "Section" };
+const KIND: Record<Card["kind"], string> = { idea: "Idea", clip: "Clip", set: "Takes", reference: "Reference", quote: "Quote", question: "Question", note: "Note", section: "Group" };
 
-/** Opens beside the canvas when a card is picked: the clip large, the marks, the thread. */
+/** A small comment box that floats beside the card it belongs to: the marks, the thread, a composer. */
 export function Inspector({ board, card, busy, setBoard, mark, onClose }: {
   board: Board; card: Card; busy: boolean; setBoard: (fn: (b: Board) => Board) => void; mark: (id: string, s: "starred" | "rejected") => void; onClose: () => void;
 }) {
@@ -23,55 +24,55 @@ export function Inspector({ board, card, busy, setBoard, mark, onClose }: {
     setText("");
   };
   useEffect(() => { list.current?.scrollTo({ top: 1e6 }); }, [comments.length]);
+  useEffect(() => { if (!mine) input.current?.focus({ preventScroll: true }); }, [card.id, mine]);
   const markable = card.kind !== "section" && card.kind !== "note";
+  const title = set ? `${set.title} · ${String.fromCharCode(65 + take)}` : card.kind === "quote" ? "Quote" : card.title || KIND[card.kind];
 
   return (
-    <aside className="inspector" onKeyDown={(e) => e.stopPropagation()}>
-      <div className="i-head">
-        <span className="i-kind">{set ? `${set.title} · Take ${String.fromCharCode(65 + take)}` : KIND[card.kind]}{card.time ? ` · ${card.time}` : ""}</span>
-        <button className="x" onClick={onClose} title="Close (Esc)">×</button>
-      </div>
-      <div className="i-scroll" ref={list}>
-        {card.media && isVideo(card.media) && <video className="i-media" src={mediaUrl(card.media)} controls loop autoPlay muted playsInline key={card.media} />}
-        {card.media && isImage(card.media) && <img className="i-media" src={mediaUrl(card.media)} />}
-        {card.media && /^https?:/.test(card.media) && !isImage(card.media) && <a className="i-link" href={card.media} target="_blank" rel="noreferrer">{card.media}</a>}
-
-        {mine ? (
-          <div className="i-edit">
-            {card.kind !== "note" && <input value={card.title ?? ""} placeholder="Title" disabled={busy} onChange={(e) => edit({ title: e.target.value })} />}
-            <textarea value={card.body ?? ""} rows={3} disabled={busy} placeholder={card.kind === "note" ? "A note for Claude" : "What to take from it"} onChange={(e) => edit({ body: e.target.value })} />
-            {card.kind === "reference" && !card.media?.startsWith("refs/") && <input value={card.media ?? ""} placeholder="Link (https://…)" disabled={busy} onChange={(e) => edit({ media: e.target.value || null })} />}
-          </div>
-        ) : (
-          <div className="i-text">
-            <h2>{card.kind === "quote" ? `“${card.body}”` : card.title}</h2>
-            {card.kind !== "quote" && card.body && <p>{card.body}</p>}
-          </div>
-        )}
-
+    <div className="pop nowheel nopan" onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div className="pop-head">
+        <span className="pop-title">{title}</span>
         {markable && (
-          <div className="seg">
-            <button className={card.status === "starred" ? "on" : ""} disabled={busy} onClick={() => mark(card.id, "starred")}>★ Star</button>
-            <button className={card.status === "rejected" ? "on" : ""} disabled={busy} onClick={() => mark(card.id, "rejected")}>✕ Reject</button>
-          </div>
+          <>
+            <button className={card.status === "starred" ? "icon-btn on" : "icon-btn"} disabled={busy} title="Star  S" onClick={() => mark(card.id, "starred")}>
+              <StarIcon size={14} weight={card.status === "starred" ? "fill" : "regular"} />
+            </button>
+            <button className={card.status === "rejected" ? "icon-btn on" : "icon-btn"} disabled={busy} title="Reject  R" onClick={() => mark(card.id, "rejected")}><XCircleIcon size={15} /></button>
+          </>
         )}
+        <button className="icon-btn" onClick={onClose} title="Close  Esc"><XIcon size={13} /></button>
+      </div>
 
-        {comments.length > 0 && (
-          <div className="thread">
-            {comments.map((c) => (
-              <div key={c.id} className={`msg ${c.by} ${c.resolved ? "resolved" : ""}`}>
-                <span className="who">{c.by === "you" ? "You" : "Claude"}<em>{when(c.at)}</em></span>
-                <p>{c.text}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="i-foot">
-        <textarea ref={input} value={text} rows={2} disabled={busy} placeholder="Comment…  (S star · R reject when not typing)" onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }} />
-      </div>
-    </aside>
+      {mine && (
+        <div className="pop-edit">
+          {card.kind !== "note" && <input value={card.title ?? ""} placeholder="Title" disabled={busy} onChange={(e) => edit({ title: e.target.value })} />}
+          <textarea value={card.body ?? ""} rows={2} autoFocus={!card.body} disabled={busy} placeholder={card.kind === "note" ? "A note for Claude" : "What to take from it"}
+            onKeyDown={(e) => e.stopPropagation()} onChange={(e) => edit({ body: e.target.value })} />
+          {card.kind === "reference" && !card.media?.startsWith("refs/") && <input value={card.media ?? ""} placeholder="Link (https://…)" disabled={busy} onChange={(e) => edit({ media: e.target.value || null })} />}
+        </div>
+      )}
+      {!mine && card.body && card.kind !== "quote" && <p className="pop-body">{card.body}</p>}
+      {card.media && /^https?:/.test(card.media) && !isImage(card.media) && !isVideo(card.media) && <a className="pop-link" href={card.media} target="_blank" rel="noreferrer">{card.media}</a>}
+
+      {comments.length > 0 && (
+        <div className="pop-thread" ref={list}>
+          {comments.map((c) => (
+            <div key={c.id} className={`msg ${c.by} ${c.resolved ? "resolved" : ""}`}>
+              <span className="who">{c.by === "you" ? "You" : "Claude"}<em>{when(c.at)}</em></span>
+              <p>{c.text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {!mine && (
+        <div className="composer">
+          <textarea ref={input} value={text} rows={1} disabled={busy} placeholder="Comment" onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") onClose(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }} />
+          <button className="send" disabled={!text.trim() || busy} onClick={post} title="Add  ↵"><ArrowUpIcon size={13} weight="bold" /></button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -85,9 +86,9 @@ export function Start({ board, error, ask }: { board: Board; error: string; ask:
       <textarea value={brief} rows={5} placeholder="The video, who it is for, the feel you want." onChange={(e) => setBrief(e.target.value)} />
       <div className="chips">
         {sources.map((s) => (
-          <span key={s} className="chip" title={s}>▶ {s.split("/").pop()}<button onClick={() => setSources(sources.filter((x) => x !== s))}>×</button></span>
+          <span key={s} className="chip" title={s}><FilmStripIcon size={13} />{s.split("/").pop()}<button onClick={() => setSources(sources.filter((x) => x !== s))}><XIcon size={11} /></button></span>
         ))}
-        <button className="chip add" onClick={() => window.api.pickSources().then((p) => setSources([...new Set([...sources, ...p])]))}>+ Footage</button>
+        <button className="chip add" onClick={() => window.api.pickSources().then((p) => setSources([...new Set([...sources, ...p])]))}><PlusIcon size={12} />Footage</button>
       </div>
       {error && <p className="err">{error}</p>}
       <button className="primary wide" disabled={!brief.trim()} onClick={() => ask("", { ...board, brief: brief.trim(), sources })}>Draft the board</button>
@@ -95,57 +96,63 @@ export function Start({ board, error, ask }: { board: Board; error: string; ask:
   );
 }
 
-/** Bottom-left: what Claude is doing, one line; opens to the rounds and a message box. */
-export function Status({ meta, busy, error, board, ask, focus }: {
-  meta: Meta; busy: boolean; error: string; board: Board; ask: (m: string) => void; focus: (id: string) => void;
+/** A small pill, only while Claude works, when something failed, or for a moment after a round lands. */
+export function Status({ busy, error, toast, round, step }: { busy: boolean; error: string; toast: string; round: number; step: string }) {
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => { if (!busy) setConfirm(false); }, [busy]);
+  if (busy)
+    return (
+      <div className="status">
+        <i className="dot live" />
+        <b>Round {round}</b>
+        <span>{step || "Starting…"}</span>
+        <button className={confirm ? "stop really" : "stop"} onClick={() => (confirm ? window.api.stop() : setConfirm(true))}>{confirm ? "Stop round?" : "Stop"}</button>
+      </div>
+    );
+  if (error) return <div className="status err"><WarningCircleIcon size={15} weight="fill" /><span>{error}</span></div>;
+  return <div className="status ok"><CheckCircleIcon size={15} weight="fill" /><span>{toast}</span></div>;
+}
+
+/** A clip large, over a dim canvas. ← → step through the board's clips in order. */
+export function Viewer({ board, card, list, busy, mark, onComment, onGo, onClose }: {
+  board: Board; card: Card; list: string[]; busy: boolean; mark: (id: string, s: "starred" | "rejected") => void;
+  onComment: (id: string) => void; onGo: (id: string) => void; onClose: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [confirmStop, setConfirmStop] = useState(false);
-  const last = meta.log[meta.log.length - 1];
-  const lastText = [...(last?.events ?? [])].reverse().find((e) => e.kind !== "tool")?.text;
-  const lastTool = [...(last?.events ?? [])].reverse().find((e) => e.kind === "tool")?.text;
-  const line = busy ? (lastTool ?? "Starting…") : (error || lastText || "");
-  const openComments = board.comments.filter((c) => c.by === "you" && !c.resolved);
-  useEffect(() => { if (!busy) setConfirmStop(false); }, [busy]);
+  const i = list.indexOf(card.id);
+  const set = board.nodes.find((n) => n.kind === "set" && n.takes?.includes(card.id));
+  const title = set ? `${set.title} · ${String.fromCharCode(65 + set.takes!.indexOf(card.id))} · ${card.title}` : card.title;
+  const comments = board.comments.filter((c) => c.node === card.id).length;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest("input,textarea")) return;
+      e.stopImmediatePropagation();
+      if (e.key === "Escape" || e.code === "Space") { e.preventDefault(); onClose(); }
+      if (e.key === "ArrowRight" && i < list.length - 1) onGo(list[i + 1]);
+      if (e.key === "ArrowLeft" && i > 0) onGo(list[i - 1]);
+      if (!busy && e.key === "s") mark(card.id, "starred");
+      if (!busy && e.key === "r") mark(card.id, "rejected");
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [i, list, card.id, busy, mark, onGo, onClose]);
 
   return (
-    <div className={`status ${open ? "open" : ""}`}>
-      {open && (
-        <div className="s-pop">
-          {openComments.length > 0 && (
-            <div className="s-open">
-              <span className="s-label">Waiting to send</span>
-              {openComments.map((c) => {
-                const n = board.nodes.find((x) => x.id === c.node);
-                return <button key={c.id} onClick={() => focus(c.node)}><b>{n?.title || "Card"}</b> {c.text}</button>;
-              })}
-            </div>
-          )}
-          <div className="s-log">
-            {meta.log.map((r) => (
-              <div key={r.round} className="s-round">
-                <span className="s-label">Round {r.round} · {when(r.at)}</span>
-                {r.message && <p className="you">{r.message}</p>}
-                {r.events.filter((e) => e.kind !== "tool").map((e, i) => <p key={i} className={e.kind}>{e.text}</p>)}
-              </div>
-            ))}
-          </div>
-          <textarea value={text} rows={2} disabled={busy} placeholder="Message about the whole board · ⌘↵ sends" onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); ask(text.trim()); setText(""); } }} />
+    <div className="viewer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="v-stage">
+        {card.media && isVideo(card.media) && <video src={mediaUrl(card.media)} controls autoPlay loop playsInline key={card.media} />}
+        {card.media && isImage(card.media) && <img src={mediaUrl(card.media)} />}
+        <div className="v-bar">
+          <span className="v-title">{title}{card.time && <em>{card.time}</em>}</span>
+          <span className="v-count">{i + 1} / {list.length}</span>
+          <button className="icon-btn" disabled={i <= 0} onClick={() => onGo(list[i - 1])} title="Previous  ←"><CaretLeftIcon size={15} /></button>
+          <button className="icon-btn" disabled={i >= list.length - 1} onClick={() => onGo(list[i + 1])} title="Next  →"><CaretRightIcon size={15} /></button>
+          <span className="v-sep" />
+          <button className={card.status === "starred" ? "icon-btn on" : "icon-btn"} disabled={busy} onClick={() => mark(card.id, "starred")} title="Star  S"><StarIcon size={15} weight={card.status === "starred" ? "fill" : "regular"} /></button>
+          <button className={card.status === "rejected" ? "icon-btn on" : "icon-btn"} disabled={busy} onClick={() => mark(card.id, "rejected")} title="Reject  R"><XCircleIcon size={16} /></button>
+          <button className="icon-btn" onClick={() => onComment(card.id)} title="Comment"><ChatCircleIcon size={15} />{comments > 0 && <span className="v-n">{comments}</span>}</button>
+          <span className="v-sep" />
+          <button className="icon-btn" onClick={onClose} title="Close  Esc"><XIcon size={14} /></button>
         </div>
-      )}
-      <div className="s-bar">
-        <button className="s-main" onClick={() => setOpen(!open)}>
-          <i className={busy ? "dot live" : error ? "dot err" : "dot"} />
-          <b>{busy ? `Round ${last?.round ?? ""}` : "Claude"}</b>
-          <span>{line}</span>
-        </button>
-        {busy && (confirmStop ? (
-          <button className="s-stop really" onClick={() => window.api.stop()}>Stop this round?</button>
-        ) : (
-          <button className="s-stop" onClick={() => setConfirmStop(true)}>Stop</button>
-        ))}
       </div>
     </div>
   );

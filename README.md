@@ -1,34 +1,59 @@
-# Board
+# Storyboard Studio
 
-A free-form review board for video ideas. Claude lays out clip ideas, variants, playable samples, references, quotes and questions on a canvas. You star, reject, move, connect and comment on single cards, then press **Send to Claude**. Claude reads only what changed, answers each comment on its card and adds new takes beside the cards you commented on.
+A desktop app for editing video with Claude. Claude Code lays out your video as small playable clips on a free canvas: ideas, takes to choose between, references, questions. You star, reject, move and comment on single clips, then send it back; Claude answers each comment and makes new takes. When the design is settled, Claude renders full previews that you watch and comment on at a moment.
+
+It runs on **your own Claude subscription** through the Claude Code you already have installed. It never asks for your Claude login and never uses an API key.
+
+## What you need
+
+- macOS (Apple silicon or Intel)
+- [Claude Code](https://code.claude.com), signed in with your Claude account: run `claude` once in a terminal and sign in
+- [ffmpeg](https://ffmpeg.org): `brew install ffmpeg`
+- [Bun](https://bun.sh) to build the app
 
 ## Run
 
 ```sh
+git clone https://github.com/casuro/storyboard-studio
+cd storyboard-studio
 bun install
 node node_modules/electron/install.js   # first time only, if Electron's binary is missing
-bun run start                           # or: bun run start -- "/path/to/board folder"
+bun run start                           # or: bun run start -- "/path/to/a board folder"
 ```
 
-## Your Claude subscription, never an API key
+Open or create a board folder, describe the video and add your footage, then press **Draft the board**.
 
-The app runs the `claude` command you already have, signed in with your Claude account. It:
+## Your subscription, never an API key
 
-- removes every API key, token and other-provider variable from the environment it starts `claude` with;
-- checks `claude auth status` reports a claude.ai login before each run, and shows your plan in the top bar;
-- stops a run at once if Claude Code reports it would use an API key (`apiKeySource` other than `none`).
+The app starts the `claude` command on your machine, as you would in a terminal. To make sure that uses your Claude plan:
 
-If the pill in the top bar says "Claude not signed in", run `claude` in a terminal and sign in with your Claude account.
+- every variable that would switch Claude Code to an API key, a token or another provider is removed from the environment it starts with;
+- before each round, `claude auth status` must report a claude.ai login, and the top bar shows your plan;
+- a round stops at once if Claude Code reports it would use an API key.
 
-## A board folder
-
-- `board.json`: the board. Claude edits it directly; the app shows each save as it lands.
-- `samples/`: short clips and stills Claude renders. `refs/`: what you paste or drop on the board.
-- `.board/`: rounds, the Claude session, and the snapshot each round's changes are measured against.
+Each person who uses the app runs it on their own plan, signed in with their own account. Usage counts against that plan's limits. See Anthropic's [terms for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) for what your plan covers.
 
 ## Using it
 
-- Click a card to see it large, star it (`S`), reject it (`R`) and comment on it.
-- Double-click the canvas for a note. Paste an image or a link, or drop files, for a reference.
-- Drag from a card's right edge to another card to draw an arrow.
-- Comments wait until you press **Send to Claude**, so you can go through the whole board first. ⌘ Enter in the side panel sends a message about the whole board too.
+- **Canvas**: every card is a clip or a still. Hover to play; star (`S`), reject (`R`) or comment. Takes of one idea stack into one card with A/B/C tabs. Enlarge a clip to watch it big and step through the board with the arrow keys.
+- **Tools**: select (`V`) or hand (`H`, or hold Space). Double-click for a note, paste an image or a link for a reference, drop files. Select cards and press `⌘G` to group them; drag a group by its name and its cards come along.
+- **Claude**: the side panel is the session. Your marks and comments go with your next message. Pick the model and how long it thinks; ask questions while it works and they go when the round ends.
+- **Previews**: full renders, newest first, each with its place on disk. Pause where something is off and comment at that moment.
+
+## A board folder
+
+- `board.json`: the board. Claude edits it directly and the app shows each save as it lands.
+- `samples/`: the short clips and stills Claude makes. `refs/`: what you paste or drop. `renders/`: full previews.
+- `.board/`: rounds, the Claude session, and the snapshot each round's changes are measured against.
+
+Keep boards outside folders iCloud syncs with "Optimize Mac Storage": macOS may offload clips, and an offloaded clip shows black until it downloads again.
+
+## Credits
+
+- Chat parts from [Kokonut UI](https://kokonutui.com) (MIT): AI Prompt, AI Model Selector, AI Loading. The canvas is [React Flow](https://reactflow.dev) (MIT). Icons are [Phosphor](https://phosphoricons.com) (MIT). Type is Funnel Sans and Geist Mono (SIL OFL).
+- The Claude mark is Anthropic's, from [svglogos.dev](https://svglogos.dev).
+- This project is not made or endorsed by Anthropic.
+
+## License
+
+[MIT](LICENSE)

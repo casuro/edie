@@ -7,6 +7,12 @@ const claude = require("./claude.cjs");
 // media://f/<encoded path inside the open project> serves the project's own files, with ranges for video.
 protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 
+// Settings from before the rename (when the app was "claude-board") move to the new name once.
+{
+  const old = path.join(app.getPath("appData"), "claude-board");
+  const now = app.getPath("userData");
+  if (old !== now && fs.existsSync(old) && !fs.existsSync(now)) fs.cpSync(old, now, { recursive: true });
+}
 const STATE = () => path.join(app.getPath("userData"), "state.json");
 const SYSTEM = fs.readFileSync(path.join(__dirname, "system.md"), "utf8");
 const MIME = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
@@ -30,7 +36,7 @@ function emptyBoard(name) {
 function openProject(dir) {
   project = dir;
   fs.mkdirSync(metaDir(), { recursive: true });
-  for (const d of ["samples", "refs"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  for (const d of ["samples", "refs", "renders"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
   if (!fs.existsSync(boardPath())) fs.writeFileSync(boardPath(), JSON.stringify(emptyBoard(path.basename(dir)), null, 2));
   saveState({ project: dir });
   fs.unwatchFile(boardPath());
@@ -39,8 +45,28 @@ function openProject(dir) {
     if (text === lastWritten) return;
     try { send("board", JSON.parse(text)); } catch { /* mid-write; the next save will land */ }
   });
-  win?.setTitle(`Board - ${path.basename(dir)}`);
+  win?.setTitle(`${path.basename(dir)} - Storyboard Studio`);
+  watchDrafts();
   return { dir, board: readJSON(boardPath(), emptyBoard(path.basename(dir))), meta: readJSON(path.join(metaDir(), "meta.json"), { round: 0, log: [] }) };
+}
+
+/** Full renders in renders/, newest first: the Drafts tab. */
+function listDrafts() {
+  if (!project) return [];
+  const dir = path.join(project, "renders");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((f) => /\.(mp4|mov|m4v|webm)$/i.test(f))
+    .map((f) => { const full = path.join(dir, f); const st = fs.statSync(full); return { path: `renders/${f}`, name: f, size: st.size, at: st.mtime.toISOString(), full: full.replace(require("node:os").homedir(), "~") }; })
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+let draftsWatch = null;
+function watchDrafts() {
+  draftsWatch?.close();
+  const dir = path.join(project, "renders");
+  fs.mkdirSync(dir, { recursive: true });
+  let t = null;
+  draftsWatch = fs.watch(dir, () => { clearTimeout(t); t = setTimeout(() => send("drafts", listDrafts()), 800); });
 }
 
 /** What the person did since the last turn, in plain lines for the prompt. */
@@ -63,24 +89,30 @@ function changesSince(prev, cur) {
   for (const e of prev?.edges || []) if (!ce.has(e.id)) lines.push(`removed the arrow ${e.from} -> ${e.to}`);
   for (const c of cur.comments) if (c.by === "you" && !c.resolved) {
     const n = cn.get(c.node);
-    lines.push(`commented on ${n ? label(n) : c.node}: "${c.text}"`);
+    if (c.node.startsWith("draft:")) lines.push(`commented on the draft ${c.node.slice(6)} at ${c.time ?? "?"}: "${c.text}"`);
+    else lines.push(`commented on ${n ? label(n) : c.node}: "${c.text}"`);
   }
   return lines;
 }
 
-function pendingCount() {
-  if (!project) return 0;
-  return changesSince(readJSON(path.join(metaDir(), "sent.json"), null), readJSON(boardPath(), emptyBoard(""))).length;
+/** The person's changes that the next message to Claude will carry, as plain lines. */
+function pendingLines() {
+  if (!project) return [];
+  return changesSince(readJSON(path.join(metaDir(), "sent.json"), null), readJSON(boardPath(), emptyBoard("")));
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 940, minWidth: 900, minHeight: 600, backgroundColor: "#ffffff", titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 14 },
+    width: 1500, height: 940, minWidth: 900, minHeight: 600, backgroundColor: "#fbfcfe", titleBarStyle: "hiddenInset", trafficLightPosition: { x: 20, y: 22 },
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false },
   });
-  win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  win.loadFile(path.join(__dirname, "..", process.env.BOARD_DIST || "dist", "index.html")); // BOARD_DIST: try a build without touching the one in use
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
 }
+
+// One window per machine: a second launch focuses the first, so a round's progress is never in a hidden copy.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
   protocol.handle("media", async (req) => {
@@ -121,9 +153,9 @@ app.whenReady().then(() => {
     if (!project) return;
     lastWritten = JSON.stringify(board, null, 2);
     fs.writeFileSync(boardPath(), lastWritten);
-    send("pending", pendingCount());
+    send("pending", pendingLines());
   });
-  ipcMain.handle("pending", () => pendingCount());
+  ipcMain.handle("pending", () => pendingLines());
   ipcMain.handle("importFile", (_e, src) => {
     // A file dropped on the board is copied into refs/ so the board travels with its folder.
     const name = path.basename(src).replace(/[^\w.-]+/g, "-");
@@ -138,8 +170,15 @@ app.whenReady().then(() => {
     return path.relative(project, dest);
   });
   ipcMain.handle("reveal", () => project && shell.openPath(project));
+  ipcMain.handle("drafts", () => listDrafts());
+  // Opens Finder at a file of the board, selected.
+  ipcMain.handle("revealFile", (_e, rel) => {
+    if (!project) return;
+    const file = path.resolve(project, rel);
+    if (file.startsWith(project + path.sep) && fs.existsSync(file)) shell.showItemInFolder(file);
+  });
 
-  ipcMain.handle("ask", async (_e, { message }) => {
+  ipcMain.handle("ask", async (_e, { message, model, effort }) => {
     if (!project || job) return { ok: false, reason: job ? "Claude is already working." : "Open a board first." };
     const auth = await claude.authStatus();
     if (!auth.ok) return { ok: false, reason: auth.reason };
@@ -160,7 +199,8 @@ app.whenReady().then(() => {
       board.sources.length && first ? `Sources:\n${board.sources.map((s) => `- ${s}`).join("\n")}` : "",
       changes.length ? `Since your last turn the person:\n${changes.map((l) => `- ${l}`).join("\n")}` : "",
       message ? `They also said: ${message}` : "",
-      "Update board.json.",
+      // A question on its own gets an answer, not a new board.
+      changes.length || first ? "Update board.json." : "Do what they ask. If it is only a question, answer it and leave board.json as it is.",
     ].filter(Boolean).join("\n\n");
 
     fs.writeFileSync(path.join(metaDir(), "sent.json"), JSON.stringify(board, null, 2));
@@ -169,11 +209,11 @@ app.whenReady().then(() => {
     meta.log = [...(meta.log || []), entry];
     const persist = () => fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
     persist();
-    send("pending", 0);
+    send("pending", []);
 
     const dirs = [...new Set((board.sources || []).map((s) => path.dirname(s)).filter((d) => fs.existsSync(d)))];
     job = claude.run({
-      cwd: project, prompt, system: SYSTEM, sessionId: meta.sessionId, addDirs: dirs,
+      cwd: project, prompt, system: SYSTEM, sessionId: meta.sessionId, addDirs: dirs, model, effort,
       onEvent: (ev) => {
         if (ev.kind === "session") { meta.sessionId = ev.sessionId; persist(); }
         if (ev.kind === "done" && ev.sessionId) meta.sessionId = ev.sessionId;
@@ -184,14 +224,15 @@ app.whenReady().then(() => {
           const after = readJSON(boardPath(), null);
           if (after) fs.writeFileSync(path.join(metaDir(), "sent.json"), JSON.stringify(after, null, 2));
           entry.done = true;
+          entry.end = new Date().toISOString();
           persist();
           if (after) send("board", after);
-          send("pending", pendingCount());
+          send("pending", pendingLines());
         }
         send("claude", { round, ...ev });
       },
     });
-    return { ok: true, round, plan: auth.plan };
+    return { ok: true, round, plan: auth.plan, changes, message: message || "", at: entry.at };
   });
   ipcMain.handle("stop", () => { job?.stop(); });
 

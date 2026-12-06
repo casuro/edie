@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import "./casuro.css";
 import "@xyflow/react/dist/base.css";
 import "./styles.css";
 import App from "./App";

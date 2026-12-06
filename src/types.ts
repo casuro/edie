@@ -20,12 +20,13 @@ export type Card = {
 };
 
 export type Edge = { id: string; from: string; to: string; kind?: "flow" | "variant" | "ref"; label?: string };
-export type Comment = { id: string; node: string; by: "claude" | "you"; text: string; at: string; resolved?: boolean };
+export type Comment = { id: string; node: string; by: "claude" | "you"; text: string; at: string; resolved?: boolean; /** On a draft: the moment, as m:ss. */ time?: string; seconds?: number };
+export type Draft = { path: string; name: string; size: number; at: string; /** Where it is on disk, with ~ for home. */ full: string };
 
 export type Board = { title: string; brief: string; sources: string[]; nodes: Card[]; edges: Edge[]; comments: Comment[] };
 
 export type LogEvent = { kind: "text" | "tool" | "error"; text: string };
-export type Round = { round: number; at: string; message: string; changes: string[]; events: LogEvent[]; done?: boolean };
+export type Round = { round: number; at: string; message: string; changes: string[]; events: LogEvent[]; done?: boolean; end?: string };
 export type Meta = { round: number; log: Round[]; sessionId?: string };
 
 export type Auth = { ok: boolean; plan?: string; tier?: string; email?: string; reason?: string };
@@ -38,15 +39,18 @@ declare global {
       open(): Promise<{ dir: string; board: Board; meta: Meta } | null>;
       pickSources(): Promise<string[]>;
       save(board: Board): Promise<void>;
-      pending(): Promise<number>;
+      pending(): Promise<string[]>;
       importFile(file: File): Promise<string>;
       importData(name: string, bytes: Uint8Array): Promise<string>;
       reveal(): Promise<void>;
-      ask(message: string): Promise<{ ok: boolean; reason?: string; round?: number }>;
+      drafts(): Promise<Draft[]>;
+      revealFile(rel: string): Promise<void>;
+      onDrafts(fn: (d: Draft[]) => void): () => void;
+      ask(message: string, model?: string, effort?: string): Promise<{ ok: boolean; reason?: string; round?: number; changes?: string[]; message?: string; at?: string }>;
       stop(): Promise<void>;
       onBoard(fn: (b: Board) => void): () => void;
       onClaude(fn: (e: { round: number; kind: string; text?: string; ok?: boolean }) => void): () => void;
-      onPending(fn: (n: number) => void): () => void;
+      onPending(fn: (lines: string[]) => void): () => void;
     };
   }
 }

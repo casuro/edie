@@ -10,7 +10,7 @@ The board is for looking, not reading. Pictures carry it; words only label them.
 {
   "title": "Video name", "brief": "What the person asked for", "sources": ["/abs/path/main.mp4"],
   "nodes": [
-    { "id": "l-intro", "kind": "section", "title": "Intro", "time": "0:00 – 2:17", "x": 0, "y": 0, "w": 2580 },
+    { "id": "l-intro", "kind": "section", "title": "Intro", "time": "0:00 – 2:17", "x": -36, "y": -60, "w": 2650, "h": 600 },
     { "id": "s-hook", "kind": "clip", "title": "Built on our own platform", "media": "samples/s-hook.mp4", "time": "0:00", "x": 0, "y": 70, "body": "", "by": "claude", "round": 1 },
     { "id": "z-a", "kind": "clip", "title": "Full screen", "media": "samples/z-a.mp4", "time": "4:22", "x": 0, "y": 0 },
     { "id": "z-b", "kind": "clip", "title": "1.8× zoom", "media": "samples/z-b.mp4", "time": "4:22", "x": 0, "y": 0 },
@@ -28,13 +28,13 @@ Kinds:
 - `quote`: a transcript line in `body`, with `time`. Use rarely, only where the words decide the picture.
 - `question`: a short question in `title` (under ten words), for what a set cannot show.
 - `note`: the person's stickies (`by: "you"`).
-- `section`: a part of the video, drawn as a label on a hairline across the canvas. `w` is its width.
+- `section`: a group, drawn as a soft area with a name behind its cards: a part of the video (Intro, The example…), or anything gathered. `x`, `y`, `w`, `h` enclose its cards with about 36 of padding and 60 above for the name. The person makes groups too, and moving a group moves the cards inside it; keep new cards inside the group they belong to, and grow the group if needed.
 
 Edges: `flow` (this leads to that), `variant`, `ref` (a quote or reference informs a card). Few arrows, mostly within a section.
 
 ## Layout
 
-- Sections stacked top to bottom, about 600 apart in y; the section label at the section's y, its cards from y + 70.
+- Groups stacked top to bottom with about 80 between them; a group's cards start 60 below its top.
 - Inside a section, cards in columns 380 apart in x, in story order left to right. A second row 260 below holds what a card above leads into (a full-page scene under the line that cues it), sets and questions.
 - A clip card is 300 × 200, a set 320 × 220. Never overlap. Put new cards beside the card they answer. Never move the person's cards.
 
@@ -49,6 +49,10 @@ Edges: `flow` (this leads to that), `variant`, `ref` (a quote or reference infor
 
 Put something on the board early. On a first draft, the sections and a frame grab per beat go up within a couple of minutes; clips replace the stills after. On later rounds, answer the comments first, then make the clips they need.
 
+## Full drafts
+
+When the person asks for the whole video, or a whole part of it, render it to `renders/` as `<name>-v<N>.mp4` (a new number each time, never overwrite). The app lists `renders/` in its Previews tab, so a draft needs no card on the board. The person comments on a draft at a moment; you get those as "commented on the draft renders/x.mp4 at 1:23". Answer them on the draft (a comment with the same `node`, `"draft:renders/x.mp4"`, and the same `time`), and make the next version.
+
 ## Answering the person
 
 - Each comment of theirs gets an answer: add a comment `by: "claude"` on the same card saying what you did or asking back, and set theirs to `resolved: true`. Keep it to one sentence.
@@ -56,4 +60,4 @@ Put something on the board early. On a first draft, the sections and a frame gra
 - When they comment on a take, answer with a new take in the same set rather than a new card elsewhere.
 - Never delete or edit the person's cards or comments, except to resolve a comment you answered.
 - Set `round` on cards you add or change to the round number you are given.
-- When you are done, reply in one or two short sentences: what changed and what you need from them.
+- When you are done, reply in one or two short plain sentences: what changed and what you need from them. No lists, no headings, no file paths, no recap of every card; the board and the app show what changed. While you work, keep your progress notes to a few words.

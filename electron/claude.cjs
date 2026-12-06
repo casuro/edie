@@ -63,7 +63,7 @@ function authStatus() {
  * Runs one turn. onEvent gets { kind: "text"|"tool"|"done"|"error"|"session", ... }.
  * Returns { stop() }.
  */
-function run({ cwd, prompt, system, sessionId, addDirs = [], onEvent }) {
+function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEvent }) {
   const bin = findClaude();
   const args = [
     "-p", prompt,
@@ -75,6 +75,8 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], onEvent }) {
     "--append-system-prompt", system,
   ];
   for (const d of addDirs) args.push("--add-dir", d);
+  if (model) args.push("--model", model);
+  if (effort) args.push("--effort", effort);
   if (sessionId) args.push("--resume", sessionId);
 
   const child = spawn(bin, args, { cwd, env: cleanEnv(), stdio: ["ignore", "pipe", "pipe"] });

@@ -1,0 +1,209 @@
+// The agent session, drawn as Casuro's builder panel is (apps/web: builder-chat-aside.tsx and
+// builder-chat-panel.tsx): a 48px header with the agent's face and name, the thread in 14px
+// type on 21px lines with every message headed by a face, the name and the time, the work
+// folded into Kokonut UI's loading step, and Kokonut UI's AI Prompt with its AI Model Selector.
+
+import { CaretRightIcon, StopIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ThinkingOrb, type OrbState } from "thinking-orbs";
+import AIModelSelector, { type EffortLevel, type ModelOption, type ModelSelection } from "@/components/kokonutui/ai-model-selector";
+import AIPrompt from "@/components/kokonutui/ai-prompt";
+import { ShimmerText } from "@/components/ui/shimmer-text";
+import { cn } from "@/lib/utils";
+import Markdown from "react-markdown";
+import type { Auth, Board, Meta, Round } from "./types";
+
+export const AGENT_DEFAULT_WIDTH = 400;
+const MIN_WIDTH = 300;
+const MAX_WIDTH = 640;
+
+// Claude Code's own effort levels (`claude --effort`), lowest first.
+const EFFORTS: EffortLevel[] = [
+  { id: "low", label: "Low", hint: "Quick passes; fine for small changes" },
+  { id: "medium", label: "Medium", hint: "A balance of speed and care" },
+  { id: "high", label: "High", hint: "Careful work; the default" },
+  { id: "xhigh", label: "XHigh", hint: "Long deliberation" },
+  { id: "max", label: "Max", hint: "The most thinking; slowest" },
+];
+/** Claude's mark (svglogos.dev, claude-icon.svg). */
+function ClaudeMark({ size }: { size: number }) {
+  return <img src="claude.svg" alt="" width={size} height={size} className="shrink-0" draggable={false} />;
+}
+const logo = <ClaudeMark size={14} />;
+// The models Claude Code runs on a Claude plan, by their full ids (what `claude --model fable`
+// and the rest resolved to on 2026-12-05), so the name shown is the model that runs.
+export const MODELS: ModelOption[] = [
+  { id: "claude-fable-5-2", name: "Claude Fable 5.2", description: "Most capable", icon: logo, efforts: EFFORTS, defaultEffort: "high" },
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5", description: "Careful, thorough work", icon: logo, efforts: EFFORTS, defaultEffort: "high" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", description: "Fast, for quick rounds", icon: logo, efforts: EFFORTS, defaultEffort: "medium" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", description: "Fastest, for small edits", icon: logo, efforts: EFFORTS, defaultEffort: "low" },
+];
+export const DEFAULT_CHOICE: ModelSelection = { model: "claude-opus-5-5", effort: "high" };
+/** A choice saved before the full ids (an alias such as "opus"), or for a model no longer listed. */
+export function knownChoice(c: Partial<ModelSelection> | null | undefined): ModelSelection {
+  const alias: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+  const model = c?.model ? alias[c.model] ?? c.model : DEFAULT_CHOICE.model;
+  const m = MODELS.find((x) => x.id === model);
+  if (!m) return DEFAULT_CHOICE;
+  return { model: m.id, effort: m.efforts.some((e) => e.id === c?.effort) ? c!.effort! : m.defaultEffort ?? "high" };
+}
+
+const CHAT_TYPE = "text-[13px] leading-[20px]";
+// Claude's replies as the builder sets markdown: paragraphs and lists on the chat's line, bold kept.
+const MD = "space-y-2 text-casuro-dark/85 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:space-y-1 [&_li]:pl-0.5 [&_li::marker]:text-casuro-dark/30 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-casuro-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12.5px] [&_a]:underline";
+
+const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function orbState(status: string): OrbState {
+  if (/^(Read|Searched|Opened|Loaded)/.test(status)) return "searching";
+  if (/^(Edited|Wrote)/.test(status)) return "weaving";
+  if (/^Ran/.test(status)) return "working";
+  return "solving";
+}
+
+
+/** One turn, as plain as a chat can be: your bubble, one grey line for the work, Claude's words. */
+function RoundView({ r, live }: { r: Round; live: boolean }) {
+  // Claude's notes while it works belong with its steps; only what it says last is its reply.
+  const texts = r.events.filter((e) => e.kind === "text");
+  const reply = !live && texts.length ? texts[texts.length - 1] : null;
+  const work = r.events.filter((e) => e.kind === "tool" || (e.kind === "text" && e !== reply)).map((e) => e.text);
+  const errors = r.events.filter((e) => e.kind === "error");
+  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
+  const end = live ? now : r.end ? new Date(r.end).getTime() : null;
+  const secs = end ? Math.max(0, Math.round((end - new Date(r.at).getTime()) / 1000)) : null;
+  return (
+    <div className="flex flex-col gap-2">
+      {(r.message || r.changes.length > 0) && (
+        <p className="ml-12 self-end whitespace-pre-wrap rounded-2xl bg-casuro-muted-strong px-3 py-2 text-casuro-dark">
+          {r.message || `Sent ${r.changes.length} change${r.changes.length > 1 ? "s" : ""} from the board`}
+        </p>
+      )}
+      {(work.length > 0 || live) && (
+        <button type="button" onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1 self-start text-[12px] text-casuro-dark/40 hover:text-casuro-dark/70">
+          {live ? <ShimmerText>{work[work.length - 1] ?? "Working"}</ShimmerText> : <span>{secs !== null ? `Worked for ${formatElapsed(secs)}` : `${work.length} steps`}</span>}
+          {!live && <CaretRightIcon size={10} weight="bold" className={open ? "rotate-90" : ""} />}
+        </button>
+      )}
+      {open && !live && <ul className="space-y-0.5 border-l border-casuro-dark/10 pl-3 text-[12px] leading-[18px] text-casuro-dark/45">{work.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+      {reply && <div className={MD}><Markdown>{reply.text}</Markdown></div>}
+      {errors.map((e, i) => <p key={i} className="text-[12px] text-destructive">{e.text}</p>)}
+    </div>
+  );
+}
+
+export function AgentPanel({ meta, board, focus, busy, pending, auth, choice, onChoice, ask, queued, queue, width, onWidth, onClose }: {
+  meta: Meta; board: Board; focus: (id: string) => void; busy: boolean; pending: string[]; auth: Auth | null;
+  choice: ModelSelection; onChoice: (c: ModelSelection) => void;
+  ask: (m: string) => void; queued: string | null; queue: (m: string | null) => void;
+  width: number; onWidth: (w: number) => void; onClose: () => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const last = meta.log[meta.log.length - 1];
+  const live = busy && !!last && !last.done;
+  useEffect(() => { scroll.current?.scrollTo({ top: 1e6, behavior: "smooth" }); }, [meta.log.length, last?.events.length, queued]);
+  useEffect(() => { if (!busy) setConfirm(false); }, [busy]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
+  const status = [...(last?.events ?? [])].reverse().find((e) => e.kind === "tool")?.text ?? "Thinking";
+  const elapsed = last ? Math.max(0, Math.round((now - new Date(last.at).getTime()) / 1000)) : 0;
+  const empty = !meta.log.some((r) => r.message || r.changes.length || r.events.length);
+
+  // Drag the left edge to resize, as the builder panel does.
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => onWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - ev.clientX)));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }, [onWidth]);
+
+  const working = live ? (
+    <div className="flex h-9 items-center gap-2 pr-1.5 pl-2.5 text-xs text-casuro-dark/70">
+      <ThinkingOrb state={orbState(status)} size={20} className="shrink-0" aria-hidden />
+      <ShimmerText className="min-w-0 truncate">{status}</ShimmerText>
+      <span className="shrink-0 tabular-nums text-muted-foreground">{formatElapsed(elapsed)}</span>
+      <button type="button" onClick={() => (confirm ? window.api.stop() : setConfirm(true))} title="Stop this round"
+        className={cn("ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 font-medium transition-colors hover:bg-black/5", confirm ? "text-destructive" : "text-casuro-dark")}>
+        <StopIcon className="size-3" weight="fill" />
+        {confirm ? "Stop round?" : "Stop"}
+      </button>
+    </div>
+  ) : (
+    // The tray's line at rest, drawn as the AI Prompt's own promo line is: what goes with the
+    // next message when the board has changes, otherwise what Claude runs on.
+    <div className="flex h-9 items-center gap-2 pr-1.5 pl-3 text-xs">
+      <span className="flex size-3.5 shrink-0 items-center justify-center text-casuro-dark">
+        {pending.length > 0 ? <span className="size-1.5 rounded-full bg-blue-500" /> : <ClaudeMark size={13} />}
+      </span>
+      <p className="min-w-0 flex-1 truncate text-casuro-dark/60">
+        {pending.length > 0
+          ? `${pending.length} change${pending.length > 1 ? "s" : ""} on the board go with your next message`
+          : auth?.ok ? `Runs on your Claude ${auth.plan ? auth.plan[0].toUpperCase() + auth.plan.slice(1) : ""} plan, not an API key` : "Claude Code is not signed in"}
+      </p>
+      {pending.length > 0 && (
+        <button type="button" disabled={!auth?.ok} onClick={() => ask("")}
+          className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-casuro-dark transition-[background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-black/5 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-blue-500">
+          Send them
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <aside className="relative h-full shrink-0" style={{ width }}>
+      <div className="flex h-full flex-col" style={{ width }}>
+        {/* A strip that moves the window, level with the panel's header. */}
+        <div className="h-8 shrink-0 [-webkit-app-region:drag]" />
+        <div onPointerDown={onPointerDown} className="absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize hover:bg-border/70 active:bg-border" title="Drag to resize" />
+
+        <div ref={scroll} className={cn("min-h-0 flex-1 overflow-auto px-4 pt-2 pb-4", CHAT_TYPE)}>
+          {empty ? (
+            <div className="px-1 py-2 text-muted-foreground">Star, reject and comment on the board, then ask Claude for a change, or ask it anything.</div>
+          ) : (
+            <div className="flex flex-col gap-y-5 pt-1">
+              {meta.log.map((r) => <RoundView key={r.round} r={r} live={live && r === last} />)}
+              {queued && (
+                <div className="ml-10 self-end rounded-2xl border border-dashed border-casuro-dark/15 px-3.5 py-2 text-casuro-dark/70">
+                  <p className="whitespace-pre-wrap">{queued}</p>
+                  <p className="mt-0.5 text-[11.5px] text-casuro-dark/45">
+                    Sends when this round finishes ·{" "}
+                    <button type="button" className="cursor-pointer underline" onClick={() => queue(null)}>Cancel</button>
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2 px-3 pt-1 pb-1">
+          {auth && !auth.ok && <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">{auth.reason}</div>}
+          <AIPrompt
+            className="max-w-none py-0"
+            commands={[]}
+            stoppable={false}
+            header={working}
+            headerText=""
+            headerKey={live ? "working" : pending.length ? "pending" : "rest"}
+            models={[]}
+            modelSelector={<AIModelSelector models={MODELS} value={choice} onChange={onChoice} />}
+            placeholder={busy ? "Ask or add something; it goes when this round ends" : "Message Claude"}
+            onSubmit={async (text, _model, { files }) => {
+              // Attached files are kept in the board's refs/ and named in the message.
+              const saved = await Promise.all(files.map(async (f) => window.api.importData(f.name || "attachment", new Uint8Array(await f.arrayBuffer()))));
+              const t = [text.trim(), saved.length ? `Attached: ${saved.join(", ")}` : ""].filter(Boolean).join("\n");
+              if (!auth?.ok) return false;
+              if (busy) { if (!t) return false; queue([queued, t].filter(Boolean).join("\n")); return; }
+              if (!t && !pending.length) return false;
+              ask(t);
+            }}
+          />
+        </div>
+      </div>
+    </aside>
+  );
+}

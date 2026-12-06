@@ -1,0 +1,1195 @@
+/* Casuro's globals.css (apps/web/src/app/globals.css), copied so the panel's
+   Kokonut UI parts look exactly as they do in the builder. */
+@import "tailwindcss";
+@import "@fontsource-variable/funnel-sans";
+@import "@fontsource-variable/geist-mono";
+@source "./";
+@import "tw-animate-css";
+@import "tw-shimmer";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-funnel);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  @keyframes collapsible-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(
+        --radix-collapsible-content-height,
+        var(--collapsible-panel-height, auto)
+      );
+    }
+  }
+  @keyframes collapsible-up {
+    from {
+      height: var(
+        --radix-collapsible-content-height,
+        var(--collapsible-panel-height, auto)
+      );
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+/* Funnel Sans draws about 8% smaller than Poppins did at the same size
+   (x-height 0.50em against 0.55em), so the root size is raised to match:
+   every rem-based size, text and spacing alike, scales with it. */
+html {
+  font-size: 108%;
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #252525;
+
+  /* Casuro brand colors */
+  --color-casuro-dark: #10121a;
+  --color-casuro-orange: #ff8066;
+  --color-casuro-blue: #1676d8;
+  --color-casuro-green: #009262;
+  --color-casuro-cyan: #7ecbd9;
+  /* Stands in for cyan on a light background, where cyan washes out and
+     a darker cyan reads as a second green. */
+  --color-casuro-purple: #7357f6;
+  --color-casuro-yellow: #feb300;
+  --color-casuro-muted: #f0f4f9;
+  /* A step up from casuro-muted: its hover and pressed state. */
+  --color-casuro-muted-strong: #e6ecf3;
+  /* Text on a casuro-dark fill: white here, dark where the fill turns light. */
+  --color-casuro-dark-foreground: #ffffff;
+  /* The brand dark that stays dark in both themes. */
+  --color-casuro-night: #10121a;
+  --card: #ffffff;
+  --card-foreground: #252525;
+  --popover: #ffffff;
+  --popover-foreground: #252525;
+  --primary: #343434;
+  --primary-foreground: #fcfcfc;
+  --brand-primary: #009262;
+  --brand-primary-foreground: #ffffff;
+  --secondary: #f8f8f8;
+  --secondary-foreground: #343434;
+  --brand-secondary: #1676d8;
+  --brand-secondary-foreground: #ffffff;
+  --muted: #f8f8f8;
+  --muted-foreground: #8e8e8e;
+  --accent: #f8f8f8;
+  --accent-foreground: #343434;
+  --brand-accent: #fd4b22;
+  --brand-accent-foreground: #ffffff;
+  --destructive: #dc2626;
+  --border: #ebebeb;
+  --input: #ebebeb;
+  --ring: #b5b5b5;
+  --chart-1: #f97316;
+  --chart-2: #06b6d4;
+  --chart-3: #1e40af;
+  --chart-4: #84cc16;
+  --chart-5: #eab308;
+  --sidebar: #ffffff;
+  /* --sidebar: #fcfcfc; */
+  --sidebar-foreground: #252525;
+  --sidebar-primary: #343434;
+  --sidebar-primary-foreground: #fcfcfc;
+  --sidebar-accent: #f0f4f9;
+  /* --sidebar-accent: #727070; */
+  --sidebar-accent-foreground: #343434;
+  --sidebar-border: #ebebeb;
+  --sidebar-ring: #b5b5b5;
+  /* --primary: #FD4B22;
+  --secondary: #1676D8;
+  --tertiary: #009262;
+  --text: #10121A;
+  --muted-text: #6B7280; */
+}
+
+/* Dark mode (docs/dark-mode.md). Every role colour keeps its name and
+   changes its value: casuro-dark is the ink (text, hairlines and the tints
+   made from it), so it turns light here; casuro-muted is the quiet surface,
+   so it turns into a dark one. The brand hues stay as they are. A surface
+   that must stay dark in both themes (a video stage, a code block) uses
+   casuro-night, which never changes. */
+.dark {
+  color-scheme: dark;
+  --background: #111318;
+  --foreground: #e8ebf1;
+
+  --color-casuro-dark: #e8ebf1;
+  --color-casuro-dark-foreground: #111318;
+  --color-casuro-muted: #1c1f27;
+  --color-casuro-muted-strong: #252934;
+  --card: #16181f;
+  --card-foreground: #e8ebf1;
+  --popover: #1a1d24;
+  --popover-foreground: #e8ebf1;
+  --primary: #e8ebf1;
+  --primary-foreground: #111318;
+  --brand-primary: #009262;
+  --brand-primary-foreground: #ffffff;
+  --secondary: #1c1f27;
+  --secondary-foreground: #e8ebf1;
+  --brand-secondary: #1676d8;
+  --brand-secondary-foreground: #ffffff;
+  --muted: #1c1f27;
+  --muted-foreground: #9097a6;
+  --accent: #1c1f27;
+  --accent-foreground: #e8ebf1;
+  --brand-accent: #fd4b22;
+  --brand-accent-foreground: #ffffff;
+  --destructive: #ef4444;
+  --border: rgba(232, 235, 241, 0.09);
+  --input: rgba(232, 235, 241, 0.13);
+  --ring: #5b6170;
+  --sidebar: #111318;
+  --sidebar-foreground: #e8ebf1;
+  --sidebar-primary: #e8ebf1;
+  --sidebar-primary-foreground: #111318;
+  --sidebar-accent: #1c1f27;
+  --sidebar-accent-foreground: #e8ebf1;
+  --sidebar-border: rgba(232, 235, 241, 0.09);
+  --sidebar-ring: #5b6170;
+}
+
+/* Figures (components/research-graphics, the research pages, the blueprint
+   kit): one set of colours for every chart and diagram, so they are set
+   in one place. Side A and a series' highlight are the brand's green, side
+   B its cyan, a fail its orange; a shaded scale runs in green, mixed into
+   the theme's quiet surface so it turns with the theme. A board's leading
+   group stays in the ink (--fig-ink), and a person on a board is cyan. */
+:root {
+  --fig-a: var(--color-casuro-green);
+  --fig-b: var(--color-casuro-cyan);
+  --fig-ink: color-mix(in srgb, var(--color-casuro-dark) 84%, transparent);
+  --fig-person: var(--color-casuro-cyan);
+  --fig-fail: var(--color-casuro-orange);
+  /* The same, by the names figures use in inline styles and SVG. */
+  /* A board's leading group, and a person on it: ink and cyan here; a
+     tint makes them its accent and its contrast. */
+  --fig-lead: var(--fig-ink);
+  --color-fig-a: var(--fig-a);
+  --color-fig-b: var(--fig-b);
+  --color-fig-ink: var(--fig-ink);
+  --color-fig-lead: var(--fig-lead);
+  --color-fig-person: var(--fig-person);
+  --color-fig-fail: var(--fig-fail);
+}
+
+@theme inline {
+  --color-brand-primary: var(--brand-primary);
+  --color-fig-a: var(--fig-a);
+  --color-fig-b: var(--fig-b);
+  --color-fig-ink: var(--fig-ink);
+  --color-fig-person: var(--fig-person);
+  --color-fig-fail: var(--fig-fail);
+  --color-brand-primary-foreground: var(--brand-primary-foreground);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-secondary-foreground: var(--brand-secondary-foreground);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-foreground: var(--brand-accent-foreground);
+  --color-casuro-dark: var(--color-casuro-dark);
+  --color-casuro-orange: var(--color-casuro-orange);
+  --color-casuro-blue: var(--color-casuro-blue);
+  --color-casuro-green: var(--color-casuro-green);
+  --color-casuro-cyan: var(--color-casuro-cyan);
+  --color-casuro-purple: var(--color-casuro-purple);
+  /* The display face: the arena's headings. */
+  --font-display: "Exposure", var(--font-schibsted), system-ui, sans-serif;
+  --color-casuro-yellow: var(--color-casuro-yellow);
+  --color-casuro-muted: var(--color-casuro-muted);
+  --color-casuro-dark-foreground: var(--color-casuro-dark-foreground);
+  --color-casuro-night: var(--color-casuro-night);
+  --color-casuro-muted-strong: var(--color-casuro-muted-strong);
+}
+
+/* Grain, after the marketing site's surfaces (apps/www, and the site it
+   follows): fine film grain over a whole surface and a few faint
+   one-pixel flecks, the same on every surface whatever its colour, so a
+   frame and the tiles on it read as one material. One layer per frame:
+   what lies on it is translucent, so the frame's grain shows through. Drawn here as a small
+   SVG, not loaded. Light flecks in the dark theme, dark in the light. */
+:root {
+  --texture-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='g' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.06  0 0 0 0 0.06  0 0 0 0 0.06  0.16 0 0 0 0'/></filter><filter id='f' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='1.7 1.2' numOctaves='1' seed='19' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.06  0 0 0 0 0.06  0 0 0 0 0.06  1.5 0 0 0 -1.260'/></filter><rect width='240' height='240' filter='url(%23g)'/><rect width='240' height='240' filter='url(%23f)'/></svg>");
+}
+.dark {
+  --texture-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='g' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.13 0 0 0 0'/></filter><filter id='f' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='1.7 1.2' numOctaves='1' seed='19' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.8 0 0 0 -1.512'/></filter><rect width='240' height='240' filter='url(%23g)'/><rect width='240' height='240' filter='url(%23f)'/></svg>");
+}
+@utility texture-grain {
+  background-image: var(--texture-grain);
+  background-size: 240px 240px;
+}
+
+/* More surfaces for the blueprint kit (components/brand/blueprint.tsx),
+   after the three the marketing site's model uses. Film: dense even grey
+   noise, the page grain. Fibre: paper with short fibres in it, for a tile
+   that should read as stock. Screen: a staggered 4px square dot, for a
+   panel. Each is faint; a frame takes one, and a tile on it another. */
+:root {
+  --texture-film: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='g' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='1.04' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='2.25' intercept='-.625'/><feFuncG type='linear' slope='2.25' intercept='-.625'/><feFuncB type='linear' slope='2.25' intercept='-.625'/><feFuncA type='linear' slope='0' intercept='1'/></feComponentTransfer></filter><rect width='240' height='240' filter='url(%23g)' opacity='0.06'/></svg>");
+  --texture-fibre: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='f0' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='0.55 3.2' numOctaves='1' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.06  0 0 0 0 0.06  0 0 0 0 0.06  2.2 0 0 0 -1.63'/></filter><filter id='f1' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='3.2 0.55' numOctaves='1' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.06  0 0 0 0 0.06  0 0 0 0 0.06  2.2 0 0 0 -1.63'/></filter><rect width='240' height='240' filter='url(%23f0)'/><rect width='240' height='240' filter='url(%23f1)'/></svg>");
+  --texture-screen: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='1' height='1' fill='rgba(16,18,26,0.09)'/><rect x='2' y='2' width='1' height='1' fill='rgba(16,18,26,0.09)'/></svg>");
+}
+.dark {
+  --texture-film: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='g' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='1.04' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='2.25' intercept='-.625'/><feFuncG type='linear' slope='2.25' intercept='-.625'/><feFuncB type='linear' slope='2.25' intercept='-.625'/><feFuncA type='linear' slope='0' intercept='1'/></feComponentTransfer></filter><rect width='240' height='240' filter='url(%23g)' opacity='0.07'/></svg>");
+  --texture-fibre: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='f0' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='0.55 3.2' numOctaves='1' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  2.6 0 0 0 -1.92'/></filter><filter id='f1' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='3.2 0.55' numOctaves='1' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  2.6 0 0 0 -1.92'/></filter><rect width='240' height='240' filter='url(%23f0)'/><rect width='240' height='240' filter='url(%23f1)'/></svg>");
+  --texture-screen: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='1' height='1' fill='rgba(0,0,0,0.32)'/><rect x='2' y='2' width='1' height='1' fill='rgba(0,0,0,0.32)'/></svg>");
+}
+@utility texture-film {
+  background-image: var(--texture-film);
+  background-size: 240px 240px;
+}
+@utility texture-fibre {
+  background-image: var(--texture-fibre), var(--texture-grain);
+  background-size: 240px 240px, 240px 240px;
+}
+@utility texture-screen {
+  background-image: var(--texture-screen);
+  background-size: 4px 4px;
+}
+
+/* Paper: Casuro's own scans of paper stock (public/textures/paper, made
+   by apps/web/scripts/make-papers.mjs), large and non-repeating, laid over a surface
+   with a blend mode the way the marketing site's model lays its scan.
+   Each image is mid-grey on average: under hard-light it moves a surface's
+   own colour lighter and darker with the paper, so one scan reads as clay
+   on terracotta and as card on slate; dust uses lighten on a dark surface
+   (only its specks and fibres lift) and darken on a light one. The scan is
+   a ::before under the element's own children. */
+@utility paper {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: var(--paper-url);
+    background-size: cover;
+    background-position: center;
+    mix-blend-mode: var(--paper-blend, hard-light);
+    opacity: var(--paper-opacity, 0.5);
+  }
+}
+@utility paper-dust {
+  --paper-url: url("/textures/paper/dust.webp");
+  --paper-blend: darken;
+  --paper-opacity: 0.45;
+  &:is(.dark *) {
+    --paper-blend: lighten;
+    --paper-opacity: 0.16;
+  }
+}
+@utility paper-clay {
+  --paper-url: url("/textures/paper/clay.webp");
+  --paper-opacity: 0.6;
+}
+@utility paper-newsprint {
+  --paper-url: url("/textures/paper/newsprint.webp");
+  --paper-opacity: 0.45;
+}
+@utility paper-kraft {
+  --paper-url: url("/textures/paper/kraft.webp");
+  --paper-opacity: 0.45;
+}
+@utility paper-vellum {
+  --paper-url: url("/textures/paper/vellum.webp");
+  --paper-opacity: 0.6;
+}
+@utility paper-cardstock {
+  --paper-url: url("/textures/paper/cardstock.webp");
+  --paper-opacity: 0.5;
+}
+
+/* Tints: a reference set of palettes, after the marketing site's model,
+   not an assignment of any to a page. Each draws every surface of a
+   blueprint from one hue at fixed steps, so a tinted frame is one family
+   whatever its hue. A tint is a hue (--tint-h) and a
+   strength (--tint-c, 1 is the quiet default); the steps are the same for
+   every tint: ground, a tile a little more saturated, a near-neutral
+   block, a lighter accent tile, and deep (the darkest, for a panel). In
+   the dark theme the steps sit low, as the model's pages do; in the light
+   theme the same steps sit high. Clay is the one rich tint. */
+[data-tint] {
+  --bp-ground: oklch(0.935 calc(0.012 * var(--tint-c)) var(--tint-h));
+  --bp-tile: oklch(0.895 calc(0.026 * var(--tint-c)) var(--tint-h));
+  --bp-block: oklch(0.925 calc(0.008 * var(--tint-c)) var(--tint-h));
+  --bp-accent: oklch(0.8 min(0.07, calc(0.05 * var(--tint-c))) var(--tint-h));
+  --bp-deep: oklch(0.985 calc(0.004 * var(--tint-c)) var(--tint-h));
+  /* Each tint has two colours beyond its surfaces: its accent, the hue at
+     full voice, and its contrast, a second hue picked to sit well against
+     the whole palette (--tint-contrast-h). Figures take them: side A, a
+     highlight or the main series is the accent; side B, or whatever must
+     be told apart from it, the contrast. A fail is a red no accent or
+     contrast uses; panels are the tint's block. */
+  --tint-accent: oklch(0.56 0.13 var(--tint-h));
+  --tint-contrast: oklch(0.62 0.12 var(--tint-contrast-h));
+  --fig-a: var(--tint-accent);
+  --fig-b: var(--tint-contrast);
+  --fig-fail: oklch(0.6 0.2 25);
+  /* On a board, the leading group takes the accent and a person the
+     contrast, as side A and side B do in a figure. */
+  --fig-lead: var(--tint-accent);
+  --fig-person: var(--tint-contrast);
+  --color-fig-a: var(--fig-a);
+  --color-fig-b: var(--fig-b);
+  --color-fig-fail: var(--fig-fail);
+  --color-fig-lead: var(--fig-lead);
+  --color-fig-person: var(--fig-person);
+  /* On a tinted page the page itself keeps the app's background; its quiet
+     surfaces (pill tracks, fields, frames) are the block, their hover the
+     tile, a selected pill the tint's near-black, and its main action
+     the accent with the deep as its text. Text stays the app's ink. */
+  --color-casuro-muted: var(--bp-block);
+  --color-casuro-muted-strong: var(--bp-tile);
+  /* A selected pill is the tint's near-black with white on it, in both
+     themes: in the light one a darkened step of the hue, in the dark one
+     the deep. */
+  --pill-active: oklch(0.22 calc(0.012 * var(--tint-c)) var(--tint-h));
+  --pill-active-fg: #ffffff;
+  --action: var(--tint-accent);
+  --action-fg: var(--bp-deep);
+}
+[data-tint]:is(.dark *) {
+  --bp-ground: oklch(0.268 calc(0.012 * var(--tint-c)) var(--tint-h));
+  --bp-tile: oklch(0.3 calc(0.026 * var(--tint-c)) var(--tint-h));
+  --bp-block: oklch(0.315 calc(0.01 * var(--tint-c)) var(--tint-h));
+  --bp-accent: oklch(0.42 min(0.085, calc(0.045 * var(--tint-c))) var(--tint-h));
+  --bp-deep: oklch(0.17 calc(0.006 * var(--tint-c)) var(--tint-h));
+  --pill-active: var(--bp-deep);
+  --pill-active-fg: var(--color-casuro-dark);
+  --tint-accent: oklch(0.74 0.12 var(--tint-h));
+  --tint-contrast: oklch(0.8 0.11 var(--tint-contrast-h));
+  --fig-a: var(--tint-accent);
+  --fig-b: var(--tint-contrast);
+  --fig-fail: oklch(0.7 0.17 25);
+}
+/* A tinted page that keeps the app's own quiet surfaces (Home's and Apps'
+   lighter muted) and takes only the tint's inks and action colour: the
+   Evaluations pages. */
+html {
+  /* The app's own muted, kept under another name so a tinted page can
+     take it back. */
+  --app-muted: var(--color-casuro-muted);
+  --app-muted-strong: var(--color-casuro-muted-strong);
+}
+[data-tint][data-surfaces="app"] {
+  --color-casuro-muted: var(--app-muted);
+  --color-casuro-muted-strong: var(--app-muted-strong);
+}
+[data-tint="slate"] { --tint-h: 250; --tint-c: 1; --tint-contrast-h: 70; }
+[data-tint="green"] { --tint-h: 160; --tint-c: 1.1; --tint-contrast-h: 45; }
+[data-tint="amber"] { --tint-h: 85; --tint-c: 1.2; --tint-contrast-h: 240; }
+[data-tint="plum"] { --tint-h: 320; --tint-c: 1.1; --tint-contrast-h: 72; }
+/* Clay is set by hand rather than by the formula: a rich terracotta whose
+   tile is the darker clay (as the model's deep clay panel is), its accent
+   the fired orange-brown, its deep near-black brown. The light theme moves
+   it toward sand, where the same hue at that lightness would read pink. */
+[data-tint="clay"] {
+  --tint-h: 50;
+  --tint-c: 1;
+  --bp-ground: oklch(0.915 0.03 58);
+  --bp-tile: oklch(0.875 0.045 52);
+  --bp-block: oklch(0.925 0.016 60);
+  --bp-accent: oklch(0.74 0.085 46);
+  --bp-deep: oklch(0.975 0.01 65);
+  --tint-accent: oklch(0.56 0.13 40);
+  --tint-contrast: oklch(0.6 0.09 200);
+  --fig-a: var(--tint-accent);
+  --fig-b: var(--tint-contrast);
+  /* Terracotta sits near the usual red: clay's fail is a rose. */
+  --fig-fail: oklch(0.58 0.19 355);
+}
+[data-tint="clay"]:is(.dark *) {
+  --bp-ground: oklch(0.335 0.066 38);
+  --bp-tile: oklch(0.285 0.062 34);
+  --bp-block: oklch(0.37 0.05 40);
+  --bp-accent: oklch(0.455 0.1 38);
+  --bp-deep: oklch(0.15 0.016 36);
+  --tint-accent: oklch(0.72 0.13 42);
+  --tint-contrast: oklch(0.78 0.09 200);
+  --fig-a: var(--tint-accent);
+  --fig-b: var(--tint-contrast);
+  --fig-fail: oklch(0.7 0.17 355);
+}
+
+/* Each tint's accent and contrast, from the Okabe-Ito palette (Okabe and
+   Ito, "Color Universal Design"; the colour-blind-safe set scientific
+   figures use, after Wong, Nature Methods 2011): the accent the family
+   nearest the tint's hue, the contrast one across the palette from it.
+   The published value in the light theme, a step of the same family at
+   lightness 0.69 or under in the dark one. Every pair was checked with the
+   dataviz skill's validator against the tint's own ground: normal-vision
+   ΔE >= 18.8, colour-blind ΔE >= 9.8, each >= 3.2:1 on the ground. Five
+   tints, one accent family each, so no two look alike: their accents are
+   ΔE 13.8 or more apart (slate and green 16.4, green and amber 14.9,
+   amber and clay 13.8, plum and clay 15.5). */
+[data-tint="slate"] { --tint-accent: #0072b2; --tint-contrast: #d55e00; }
+[data-tint="slate"]:is(.dark *) { --tint-accent: #40a5e3; --tint-contrast: #ea6f2f; }
+[data-tint="green"] { --tint-accent: #009267; --tint-contrast: #d55e00; }
+[data-tint="green"]:is(.dark *) { --tint-accent: #1bb685; --tint-contrast: #ea6f2f; }
+[data-tint="amber"] { --tint-accent: #8d7a00; --tint-contrast: #0072b2; }
+[data-tint="amber"]:is(.dark *) { --tint-accent: #b19b28; --tint-contrast: #40a5e3; }
+[data-tint="plum"] { --tint-accent: #a84b84; --tint-contrast: #b26f00; }
+[data-tint="plum"]:is(.dark *) { --tint-accent: #d075ab; --tint-contrast: #d38900; }
+[data-tint="clay"] { --tint-accent: #d55e00; --tint-contrast: #0084bd; }
+[data-tint="clay"]:is(.dark *) { --tint-accent: #ea6f2f; --tint-contrast: #45a6dc; }
+
+/* Photographed papers (ambientCG, CC0; see public/textures/paper/SOURCES.md). */
+@utility paper-photo-white {
+  --paper-url: url("/textures/paper/photo-white.webp");
+  --paper-opacity: 0.7;
+}
+@utility paper-photo-beige {
+  --paper-url: url("/textures/paper/photo-beige.webp");
+  --paper-opacity: 0.7;
+}
+@utility paper-photo-cartonage {
+  --paper-url: url("/textures/paper/photo-cartonage.webp");
+  --paper-opacity: 0.65;
+}
+@utility paper-photo-packing {
+  --paper-url: url("/textures/paper/photo-packing.webp");
+  --paper-opacity: 0.6;
+}
+@utility paper-photo-cardboard {
+  --paper-url: url("/textures/paper/photo-cardboard.webp");
+  --paper-opacity: 0.75;
+}
+
+/* Halftone: a fine screen of dots darker than the surface it is on, for a
+   tile that should read as printed rather than painted. */
+:root {
+  --texture-halftone: color-mix(in srgb, var(--color-casuro-dark) 16%, transparent);
+}
+.dark {
+  --texture-halftone: rgba(0, 0, 0, 0.5);
+}
+@utility texture-halftone {
+  background-image: radial-gradient(var(--texture-halftone) 0.85px, transparent 1.1px);
+  background-size: 3px 3px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Basic editor styles */
+.tiptap,
+.launchpad-document,
+.challenge-document-view {
+  :first-child {
+    margin-top: 0;
+  }
+
+  /* Ensure consistent internal padding across editor & static views */
+  padding-top: 1.5rem; /* 24px to match pt-6 */
+  padding-bottom: 1.5rem; /* 24px to match pb-6 */
+  padding-left: 56px; /* Match editor left margin */
+  padding-right: 56px; /* Match editor right margin */
+
+  /* Phone: tighten the side gutters so case content uses the viewport width.
+     56px on a 360px screen leaves ~248px of writable area, which is too thin
+     for any meaningful line. Restore the editor-style padding at lg+. */
+  @media (max-width: 1023px) {
+    padding: 1rem; /* p-4 — 16px all sides */
+  }
+
+  /* Heading styles */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    line-height: 1.1;
+    margin-top: 1.5rem;
+    text-wrap: pretty;
+  }
+
+  h1,
+  h2 {
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+  }
+
+  h1 {
+    font-size: 1.4rem;
+  }
+
+  h2 {
+    font-size: 1.2rem;
+  }
+
+  h3 {
+    font-size: 1.1rem;
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: 1rem;
+  }
+
+  /* List styles */
+  ul,
+  ol {
+    padding: 0 1rem;
+    margin: 1.25rem 1rem 1.25rem 0.4rem;
+  }
+
+  ul li {
+    list-style-type: disc;
+  }
+
+  p {
+    margin-top: 0.75em;
+    margin-bottom: 0.75em;
+    min-height: 1.5em;
+  }
+
+  ol li {
+    list-style-type: decimal;
+  }
+
+  /* Task list specific styles */
+  ul[data-type="taskList"] {
+    list-style: none;
+    margin-left: 0;
+    padding: 0;
+
+    li {
+      align-items: flex-start;
+      display: flex;
+
+      > label {
+        flex: 0 0 auto;
+        margin-top: 0.2rem;
+        margin-right: 0.5rem;
+        user-select: none;
+      }
+
+      > div {
+        flex: 1 1 auto;
+      }
+    }
+
+    input[type="checkbox"] {
+      cursor: pointer;
+    }
+
+    ul[data-type="taskList"] {
+      margin: 0;
+    }
+  }
+
+  /* Table-specific styling */
+  table {
+    border-collapse: collapse;
+    margin: 0;
+    overflow: hidden;
+    table-layout: fixed;
+    width: 100%;
+
+    td,
+    th {
+      border: 1px solid black;
+      box-sizing: border-box;
+      min-width: 1em;
+      padding: 6px 8px;
+      position: relative;
+      vertical-align: top;
+
+      > * {
+        margin-bottom: 0;
+      }
+    }
+
+    th {
+      background-color: color-mix(in srgb, var(--color-casuro-dark) 22%, var(--background));
+      font-weight: bold;
+      text-align: left;
+    }
+
+    .selectedCell:after {
+      background: #1677d850;
+      content: "";
+      left: 0;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      pointer-events: none;
+      position: absolute;
+      z-index: 2;
+    }
+
+    .column-resize-handle {
+      background-color: var(--primary);
+      bottom: -2px;
+      pointer-events: none;
+      position: absolute;
+      right: -2px;
+      top: 0;
+      width: 4px;
+    }
+  }
+
+  .tableWrapper {
+    margin: 1.5rem 0;
+    overflow-x: auto;
+  }
+
+  /* Image styles */
+  img {
+    display: block;
+    height: auto;
+    margin: 1.5rem 0;
+    max-width: 100%;
+    border-radius: 5px;
+  }
+
+  /* Link styles */
+  a {
+    color: #1676d8;
+    cursor: pointer;
+
+    &:hover {
+      @apply underline;
+    }
+  }
+}
+
+/* Editor-specific styles that should only apply to .tiptap */
+.tiptap {
+  &.resize-cursor {
+    cursor: ew-resize;
+    cursor: col-resize;
+  }
+
+  img.ProseMirror-selectednode {
+    outline: 3px solid var(--purple);
+  }
+
+  div[data-youtube-video] {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin: 1rem 0;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #000;
+    line-height: 0;
+  }
+
+  div[data-youtube-video] iframe.yt-embed {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0.5rem;
+  }
+}
+
+/* For mobile */
+.floating-threads {
+  display: none;
+}
+
+/* For desktop */
+.anchored-threads {
+  display: block;
+  max-width: 300px;
+  width: 100%;
+  position: absolute;
+  right: 12px;
+}
+
+@media (max-width: 640px) {
+  .floating-threads {
+    display: block;
+  }
+
+  .anchored-threads {
+    display: none;
+  }
+}
+
+/* Print styles */
+@page {
+  size: auto;
+  margin: 0mm;
+}
+
+@media print {
+  /* Hide browser's default header and footer */
+  @page {
+    margin: 0;
+  }
+
+  /* Add reasonable margins for the content */
+  body {
+    margin: 1.5cm;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Ensure document containers can break across pages cleanly */
+  .tiptap,
+  .launchpad-document,
+  .challenge-document-view {
+    display: block !important; /* Avoid flexbox fragmentation issues */
+    min-height: auto !important; /* Allow natural page height */
+    overflow: visible !important; /* Let content flow to next page */
+    box-decoration-break: clone;
+  }
+
+  /* Hide any UI elements we don't want to print */
+  header,
+  .floating-threads,
+  .anchored-threads {
+    display: none !important;
+  }
+}
+
+/* ==== Toast Customization Examples === */
+
+/* Uncomment and modify these styles to customize your toasts */
+
+.toaster [data-sonner-toast] {
+  border-radius: 12px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  font-weight: 500 !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+.toaster [data-sonner-toast][data-type="success"] {
+  background: var(--color-casuro-green) !important;
+  border-color: var(--color-casuro-green) !important;
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="info"] {
+  background: var(--color-casuro-cyan) !important;
+  border-color: var(--color-casuro-cyan) !important;
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="warning"] {
+  background: var(--color-casuro-yellow) !important;
+  border-color: var(--color-casuro-yellow) !important;
+  color: var(--color-casuro-night) !important;
+}
+
+.toaster [data-sonner-toast][data-type="error"] {
+  background: var(--color-casuro-blue) !important;
+  border-color: var(--color-casuro-blue) !important;
+  color: white !important;
+}
+
+.toaster [data-sonner-toast] [data-close-button] {
+  color: currentColor !important;
+  opacity: 0.8 !important;
+  transition: opacity 0.2s ease !important;
+}
+
+.toaster [data-sonner-toast] [data-close-button]:hover {
+  opacity: 1 !important;
+}
+
+.toaster [data-sonner-toast] [data-description] {
+  margin-top: 4px !important;
+  opacity: 0.9 !important;
+  font-size: 0.875rem !important;
+  line-height: 1.25rem !important;
+}
+
+.toaster [data-sonner-toast]:not([data-type]) [data-action] button {
+  background: var(--color-casuro-dark) !important;
+  border: 1px solid var(--color-casuro-dark) !important;
+  color: var(--color-casuro-dark-foreground) !important;
+}
+
+.toaster [data-sonner-toast] [data-action] button {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  color: currentColor !important;
+  padding: 4px 12px !important;
+  border-radius: 6px !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+  transition: all 0.2s ease !important;
+}
+
+.toaster [data-sonner-toast] [data-action] button:hover {
+  background: rgba(255, 255, 255, 0.3) !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* ===== Toast Text Color Customization ===== */
+
+/* Default text colors for all toasts. Untyped toast() keeps the shadcn
+   white background, so it needs dark text; the per-type blocks below
+   override these for colored backgrounds. */
+.toaster [data-sonner-toast] {
+  color: var(--popover-foreground) !important;
+}
+
+.toaster [data-sonner-toast] [data-title] {
+  color: var(--popover-foreground) !important;
+  font-weight: 600 !important;
+  font-size: 0.875rem !important;
+}
+
+.toaster [data-sonner-toast] [data-description] {
+  color: color-mix(
+    in srgb,
+    var(--popover-foreground) 75%,
+    transparent
+  ) !important;
+  font-size: 0.75rem !important;
+  line-height: 1.25 !important;
+}
+
+/* Success toast text colors */
+.toaster [data-sonner-toast][data-type="success"] {
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="success"] [data-title] {
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="success"] [data-description] {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Info toast text colors */
+.toaster [data-sonner-toast][data-type="info"] {
+  color: var(--color-casuro-night) !important;
+}
+
+.toaster [data-sonner-toast][data-type="info"] [data-title] {
+  color: var(--color-casuro-night) !important;
+}
+
+.toaster [data-sonner-toast][data-type="info"] [data-description] {
+  color: rgba(16, 24, 40, 0.8) !important;
+}
+
+/* Warning toast text colors (darker background, so use dark text) */
+.toaster [data-sonner-toast][data-type="warning"] {
+  color: var(--color-casuro-night) !important;
+}
+
+.toaster [data-sonner-toast][data-type="warning"] [data-title] {
+  color: var(--color-casuro-night) !important;
+}
+
+.toaster [data-sonner-toast][data-type="warning"] [data-description] {
+  color: rgba(16, 24, 40, 0.8) !important; /* Dark gray for readability */
+}
+
+/* Error toast text colors */
+.toaster [data-sonner-toast][data-type="error"] {
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="error"] [data-title] {
+  color: white !important;
+}
+
+.toaster [data-sonner-toast][data-type="error"] [data-description] {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ===== Alternative Text Color Schemes ===== */
+
+/*
+/* Light theme text colors (if you want lighter backgrounds) */
+/*
+.toaster [data-sonner-toast] {
+  color: var(--color-casuro-dark) !important;
+}
+
+.toaster [data-sonner-toast] [data-title] {
+  color: var(--color-casuro-dark) !important;
+}
+
+.toaster [data-sonner-toast] [data-description] {
+  color: rgba(16, 24, 40, 0.7) !important;
+}
+*/
+
+/*
+/* Custom brand color text */
+/*
+.toaster [data-sonner-toast] [data-title] {
+  color: var(--color-casuro-green) !important;
+}
+
+.toaster [data-sonner-toast] [data-description] {
+  color: var(--color-casuro-cyan) !important;
+}
+*/
+
+/* ==== Mux Player rounded corners === */
+mux-player {
+  --border-radius: 0.5rem !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden !important;
+  --media-accent-color: var(--color-casuro-cyan) !important;
+}
+
+/* ==== Invisible-until-scroll scrollbar (works in Chrome + Firefox) === */
+.my-scroll {
+  /* ------------- baseline (idle) ------------- */
+  /* Chrome / Edge / Safari */
+  overflow-y: auto; /* make sure we can scroll   */
+}
+.my-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px; /* keep a slim overlay track */
+}
+.my-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.my-scroll::-webkit-scrollbar-thumb {
+  background: transparent; /* <- thumb invisible */
+}
+/* Firefox */
+.my-scroll {
+  scrollbar-width: thin; /* thin overlay track       */
+  scrollbar-color: transparent transparent; /* thumb / track */
+}
+
+/* ------------- show while interacting ------------- */
+.my-scroll:is(:hover, :active, :focus-within)::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-casuro-dark) 45%, transparent);
+}
+.my-scroll:is(:hover, :active, :focus-within) {
+  scrollbar-color: color-mix(in srgb, var(--color-casuro-dark) 45%, transparent) transparent;
+}
+
+/* ===== Prompt editor (Tiptap) - scoped so it doesn't inherit .tiptap doc styles ===== */
+.prompt-editor .ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  /* match your textarea look */
+  padding: 0;
+  margin: 0;
+  min-height: 80px;
+  max-height: 10rem; /* ~ max-h-40 */
+  overflow-y: auto;
+}
+
+/* Remove paragraph spacing for prompt (otherwise it won't feel like a textarea) */
+.prompt-editor .ProseMirror p {
+  margin: 0;
+  min-height: 0;
+}
+
+/* Placeholder (Tiptap Placeholder extension uses this selector) */
+.prompt-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: color-mix(in srgb, var(--color-casuro-dark) 60%, transparent); /* casuro-dark/60-ish */
+  pointer-events: none;
+  height: 0;
+}
+
+/* Highlight URLs (Link extension autolink) */
+.prompt-editor .ProseMirror a {
+  color: inherit; /* keep your prompt text color */
+  font-style: italic;
+  border-radius: 8px;
+  padding: 0 4px;
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+}
+
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+/* A chat that hides an agent's working (thread.aui.tsx, hideWork) drops
+   assistant-ui's trailing "working" dot from streaming text
+   (@assistant-ui/react-markdown/styles/dot.css): the thread shows the agent
+   itself working instead. */
+[data-slot="aui_answer-part"] .aui-md[data-status="running"]::after,
+[data-slot="aui_answer-part"] .aui-md[data-status="running"] *::after {
+  content: none;
+}
+
+/* ===== Skill editor (Tiptap, markdown) - a compact document, overriding
+   the case editor's .tiptap gutters and heading scale ===== */
+.skill-editor .tiptap.skill-markdown {
+  min-height: 100%;
+  padding: 1.25rem 1.5rem 2rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-casuro-dark, #10121a);
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    line-height: 1.25;
+    margin: 1.5rem 0 0.5rem;
+  }
+  h1 {
+    font-size: 1.25rem;
+  }
+  h2 {
+    font-size: 1.05rem;
+  }
+  h3 {
+    font-size: 0.95rem;
+  }
+  > :first-child {
+    margin-top: 0;
+  }
+  p {
+    margin: 0.5rem 0;
+    min-height: 0;
+  }
+  ul,
+  ol {
+    margin: 0.5rem 0;
+    padding-left: 1.25rem;
+  }
+  li p {
+    margin: 0.15rem 0;
+  }
+  blockquote {
+    border-left: 2px solid color-mix(in srgb, var(--color-casuro-dark) 15%, transparent);
+    margin: 0.75rem 0;
+    padding-left: 0.875rem;
+    color: color-mix(in srgb, var(--color-casuro-dark) 70%, transparent);
+  }
+  code {
+    border-radius: 0.3rem;
+    background: var(--color-casuro-muted);
+    padding: 0.1rem 0.3rem;
+    font-size: 0.8em;
+  }
+  pre {
+    margin: 0.75rem 0;
+    border-radius: 0.6rem;
+    background: var(--color-casuro-muted);
+    padding: 0.75rem 0.875rem;
+    overflow-x: auto;
+    font-size: 0.78rem;
+    line-height: 1.55;
+    code {
+      background: none;
+      padding: 0;
+      font-size: inherit;
+    }
+  }
+  hr {
+    margin: 1.25rem 0;
+    border-color: color-mix(in srgb, var(--color-casuro-dark) 10%, transparent);
+  }
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: color-mix(in srgb, var(--color-casuro-dark) 35%, transparent);
+  }
+}
+
+/* Marks drawn in near-black, which vanish on a dark page (docs/dark-mode.md):
+   turned light, with their hues kept. Matched by file so every place that
+   shows one (plugin browser, buttons, sign-in pages) gets it. */
+.dark img:is(
+    [src$="/plugins/github.svg"],
+    [src$="/plugins/zendesk.svg"],
+    [src$="/plugins/juicebox.png"],
+    [src$="/providers/inception.svg"],
+    [src$="/providers/kt.svg"],
+    [src$="/images/Ashby/Ashby_Logo_3.svg"],
+    [src*="SidebarLogo.svg"],
+    [src$="/casuro-fav.svg"]
+  ) {
+  filter: invert(1) hue-rotate(180deg);
+}
+/* Not on a ground that stays light in the dark theme (a model's face,
+   components/ai/model-avatar.tsx): there the dark mark is the one to show. */
+.dark [data-light-ground] img {
+  filter: none;
+}
+
+/* The faces next/font sets in the web app. */
+:root { --font-funnel: "Funnel Sans Variable", system-ui, sans-serif; --font-geist-mono: "Geist Mono Variable", ui-monospace, monospace; --font-schibsted: system-ui, sans-serif; }
