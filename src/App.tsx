@@ -1,4 +1,5 @@
 import {
+  CheckIcon, MonitorIcon, MoonIcon, SunIcon,
   ArrowsInIcon, CursorIcon, FolderOpenIcon, HandIcon, LinkSimpleIcon, MinusIcon, NotePencilIcon, PlusIcon, SelectionPlusIcon, SidebarSimpleIcon,
 } from "@phosphor-icons/react";
 import {
@@ -7,11 +8,15 @@ import {
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cardSize, nodeType, nodeTypes, type CardData, type Ctx } from "./nodes";
-import { Inspector, Start, Status, Viewer } from "./Panel";
+import { Inspector, Status, Viewer } from "./Panel";
 import { Drafts } from "./Drafts";
+import { ScriptView } from "./Script";
+import { BoardsSidebar, Home } from "./Home";
+import { SideSlide } from "./SideSlide";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AGENT_DEFAULT_WIDTH, AgentPanel, DEFAULT_CHOICE, knownChoice } from "./AgentPanel";
 import type { ModelSelection } from "@/components/kokonutui/ai-model-selector";
-import { uid, type Auth, type Board, type Card, type Meta, type Round } from "./types";
+import { uid, type Auth, type Board, type Card, type Meta, type Recent, type Round } from "./types";
 
 type RF = RFNode<CardData>;
 type Tool = "select" | "hand";
@@ -35,6 +40,25 @@ function membersOf(board: Board, g: Card) {
   });
 }
 
+/** The board's name in the top bar: click to rename it, Enter or a click away keeps it, Esc puts it back. */
+function BoardName({ title, busy, onRename }: { title: string; busy: boolean; onRename: (t: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(title);
+  useEffect(() => { if (!editing) setValue(title); }, [title, editing]);
+  const done = () => { setEditing(false); const t = value.trim(); if (t && t !== title) onRename(t); };
+  if (editing)
+    return (
+      <input className="board-name editing" autoFocus value={value} size={Math.max(8, value.length + 1)}
+        onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(e.target.value)} onBlur={done}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") done(); if (e.key === "Escape") { setValue(title); setEditing(false); } }} />
+    );
+  return (
+    <button type="button" className="board-name" disabled={busy} title={busy ? title : "Rename"} onClick={() => setEditing(true)}>
+      {title}
+    </button>
+  );
+}
+
 function BoardView() {
   const [dir, setDir] = useState<string | null>(null);
   const [board, setBoardState] = useState<Board | null>(null);
@@ -50,7 +74,7 @@ function BoardView() {
   const [pending, setPending] = useState<string[]>([]);
   const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem("agent") !== "closed");
   // Design: the free board. Drafts: the full renders, watched and commented on at a moment.
-  const [tab, setTab] = useState<"design" | "drafts">(() => (localStorage.getItem("tab") === "drafts" ? "drafts" : "design"));
+  const [tab, setTab] = useState<"script" | "design" | "drafts">(() => { const t = localStorage.getItem("tab"); return t === "drafts" || t === "script" ? t : "design"; });
   useEffect(() => localStorage.setItem("tab", tab), [tab]);
   const [agentWidth, setAgentWidth] = useState(() => Number(localStorage.getItem("agentWidth")) || AGENT_DEFAULT_WIDTH);
   useEffect(() => localStorage.setItem("agentWidth", String(agentWidth)), [agentWidth]);
@@ -70,13 +94,48 @@ function BoardView() {
   const load = useCallback((r: { dir: string; board: Board; meta: Meta } | null) => {
     if (!r) return;
     setDir(r.dir); setBoardState(r.board); setMeta(r.meta); setInspecting(null);
+    if (r.board.nodes.length === 0) setTab("script");
     window.api.pending().then(setPending);
     fit();
   }, [fit]);
 
   useEffect(() => {
+    const stop = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
+  // The boards list beside the home, shown or hidden from the top right; remembered.
+  const [boardsOpen, setBoardsOpen] = useState(() => localStorage.getItem("boards") !== "closed");
+  useEffect(() => localStorage.setItem("boards", boardsOpen ? "open" : "closed"), [boardsOpen]);
+  // Theme: System (follows macOS), Light or Dark; remembered. Casuro's tokens switch on .dark.
+  const [theme, setTheme] = useState<"system" | "light" | "dark">(() => (localStorage.getItem("theme") as "light" | "dark" | null) ?? "system");
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    localStorage.setItem("theme", theme);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const d = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.classList.toggle("dark", d);
+      setDark(d);
+    };
+    window.api.theme(theme).then(apply);
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+  const restored = useRef(false);
+  const [recent, setRecent] = useState<Recent[] | null>(null);
+  useEffect(() => { if (!dir) window.api.recent().then(setRecent); }, [dir]);
+  // Back to all boards. Not while Claude works on this one: its round reports to this window.
+  const goHome = useCallback(async () => {
+    if (!(await window.api.close())) return;
+    setDir(null); setBoardState(null); setMeta({ round: 0, log: [] }); setInspecting(null); setViewing(null); setPending([]); setTab("design");
+  }, []);
+
+  useEffect(() => {
     window.api.auth().then(setAuth);
-    window.api.restore().then(load);
+    // The board named at launch opens once; this effect runs again when the canvas remounts.
+    if (!restored.current) { restored.current = true; window.api.restore().then(load); }
     const offs = [
       window.api.onBoard((b) => setBoardState(b)),
       window.api.onPending(setPending),
@@ -86,7 +145,10 @@ function BoardView() {
           let cur = log.find((r) => r.round === ev.round);
           if (!cur) { cur = { round: ev.round, at: new Date().toISOString(), message: "", changes: [], events: [] }; log.push(cur); }
           const next: Round = { ...cur };
-          if (ev.kind === "text" || ev.kind === "tool" || ev.kind === "error") next.events = [...cur.events, { kind: ev.kind, text: ev.text ?? "" }];
+          if (ev.kind === "text" || ev.kind === "tool" || ev.kind === "error" || ev.kind === "done-step") {
+            const e = ev as unknown as Record<string, unknown>;
+            next.events = [...cur.events, { kind: ev.kind, text: ev.text ?? "", tool: e.tool as string, id: e.id as string, parent: e.parent as string, at: (e.at as number) ?? Date.now(), agent: e.agent as string, task: e.task as string }];
+          }
           if (ev.kind === "closed") { next.done = true; next.end = new Date().toISOString(); }
           return { ...m, round: Math.max(m.round, ev.round), log: log.map((r) => (r.round === ev.round ? next : r)) };
         });
@@ -168,7 +230,7 @@ function BoardView() {
       const sel = new Set(prev.filter((e) => e.selected).map((e) => e.id));
       return board.edges.map((e) => ({
         id: e.id, selected: sel.has(e.id), source: owner.get(e.from) ?? e.from, target: owner.get(e.to) ?? e.to, label: e.label || undefined, className: `e-${e.kind ?? "flow"}`,
-        markerEnd: e.kind === "ref" ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color: "#b4bcc8" },
+        markerEnd: e.kind === "ref" ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color: dark ? "#3d4350" : "#b4bcc8" },
       })).filter((e) => e.source !== e.target);
     });
   }, [board, ctx]);
@@ -321,6 +383,13 @@ function BoardView() {
     ask(m);
   }, [busy, queued, ask]);
 
+  // Pages the scouts open during the round under way, for the mood board that builds itself.
+  const finds = useMemo(() => {
+    const last = meta.log[meta.log.length - 1];
+    if (!busy || !last) return [];
+    const urls = last.events.filter((e) => e.parent && e.tool === "WebFetch" && e.text.startsWith("Opened ")).map((e) => e.text.slice(7).trim());
+    return [...new Set(urls)];
+  }, [busy, meta.log]);
   const inspected = board?.nodes.find((n) => n.id === inspecting) ?? null;
   const viewed = board?.nodes.find((n) => n.id === viewing) ?? null;
   // Clips in reading order (rows top to bottom, then left to right), takes in their set's order.
@@ -336,7 +405,8 @@ function BoardView() {
       .sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.x - b.x || a.y - b.y);
     return shown.flatMap((n) => (n.kind === "set" ? (n.takes ?? []).map((t) => byId.get(t)!).filter(Boolean) : [n])).filter((n) => n.media && /\.(mp4|mov|webm|m4v|png|jpe?g|gif|webp)$/i.test(n.media)).map((n) => n.id);
   }, [board]);
-  const empty = !!board && board.nodes.length === 0;
+  // A board with nothing on it yet: no script, no storyboard. It opens on the Script tab.
+  const empty = !!board && board.nodes.length === 0 && !board.script;
   const last = meta.log[meta.log.length - 1];
 
   return (
@@ -345,23 +415,43 @@ function BoardView() {
       <main className="panel">
       <header className="top lights">
         <div className="title">
-          <span className="eyebrow-k">Board</span>
-          <span>{board ? board.title : "Untitled"}</span>
+          <button type="button" className="brand" onClick={goHome} disabled={busy} title={busy ? "Claude is working on this board" : "All boards"}>
+            <img src="logo.svg" alt="" width={18} height={18} />Edie
+          </button>
+          {board && <><span className="crumb">/</span><BoardName title={board.title} busy={busy} onRename={(title) => setBoard((b) => ({ ...b, title }))} /></>}
           {auth && (
             <span className={auth.ok ? "plan-badge" : "plan-badge bad"} title={auth.ok ? `Claude Code signed in as ${auth.email}. Runs use your subscription, never an API key.` : auth.reason}>
               {auth.ok ? `Claude ${auth.plan}` : "Claude not signed in"}
             </span>
           )}
         </div>
-        {dir && !empty && (
+        {dir && (
           <div className="tabs-top">
-            <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Canvas</button>
+            <button className={tab === "script" ? "on" : ""} onClick={() => setTab("script")}>Script</button>
+            <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Storyboard</button>
             <button className={tab === "drafts" ? "on" : ""} onClick={() => setTab("drafts")}>Previews</button>
           </div>
         )}
         <div className="actions">
-          <button className="icon-btn" title="Open a board" onClick={() => window.api.open().then(load)}><FolderOpenIcon size={16} /></button>
-          {dir && !empty && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="icon-btn" title="Appearance">{theme === "dark" ? <MoonIcon size={15} /> : theme === "light" ? <SunIcon size={15} /> : <MonitorIcon size={15} />}</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={6} className="w-40 min-w-0 rounded-xl p-1">
+              {([["system", "System", MonitorIcon], ["light", "Light", SunIcon], ["dark", "Dark", MoonIcon]] as const).map(([id, label, Icon]) => (
+                <DropdownMenuItem key={id} onSelect={() => setTheme(id)} className="h-7 cursor-pointer gap-2 rounded-md px-2 text-[13px]">
+                  <Icon size={14} /><span className="flex-1">{label}</span>{theme === id && <CheckIcon size={13} />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {dir && <button className="icon-btn" title="Open a board" onClick={() => window.api.open().then(load)}><FolderOpenIcon size={16} /></button>}
+          {!dir && (
+            <button className={boardsOpen ? "icon-btn on" : "icon-btn"} title={boardsOpen ? "Hide boards" : "Show boards"} onClick={() => setBoardsOpen(!boardsOpen)}>
+              <SidebarSimpleIcon size={16} mirrored />
+            </button>
+          )}
+          {dir && (
             <button className={agentOpen ? "agent-toggle on" : "agent-toggle"} title="Claude" onClick={() => setAgentOpen(!agentOpen)}>
               {busy ? <i className="dot live" /> : auth && !auth.ok ? <i className="dot err" /> : null}
               Claude{pending.length > 0 && !busy ? <span className="n">{pending.length}</span> : null}
@@ -372,14 +462,10 @@ function BoardView() {
       </header>
 
       {!dir ? (
-        <div className="welcome">
-          <h1>Review video ideas visually</h1>
-          <p>Claude lays out clips and takes on a canvas. Star, reject and comment, then send it back.</p>
-          <button className="primary" onClick={() => window.api.open().then(load)}><FolderOpenIcon size={14} />Open or create a board</button>
-        </div>
+        <Home recent={recent} choice={choice} onChoice={setChoice} onOpen={load} onStart={(r) => { if (!r) return; load(r); void ask("", r.board); }} />
       ) : (
         <div className="panel-body">
-        {tab === "drafts" && board && !empty ? <Drafts board={board} busy={busy} setBoard={setBoard} /> : (
+        {tab === "script" && board ? <ScriptView board={board} setBoard={setBoard} busy={busy} finds={finds} ask={(m) => { setAgentOpen(true); void ask(m); }} storyboard={() => { setAgentOpen(true); setTab("design"); void ask("Storyboard it: turn the script into the canvas, in the picked direction."); }} /> : tab === "drafts" && board ? <Drafts board={board} busy={busy} setBoard={setBoard} send={(m) => { setAgentOpen(true); setTab("design"); if (busy) setQueued((q) => [q, m].filter(Boolean).join("\n")); else ask(m); }} /> : (
         <div className={`canvas ${panning ? "panning" : ""}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
           <ReactFlow
             nodes={nodes}
@@ -416,7 +502,7 @@ function BoardView() {
             maxZoom={2.5}
             proOptions={{ hideAttribution: true }}
           >
-            <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color="#b4bdca" />
+            <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color={dark ? "#2e333d" : "#b4bdca"} />
             {inspected && board && (
               <NodeToolbar nodeId={takeOwners(board).get(inspected.id) ?? inspected.id} isVisible position={Position.Right} offset={12} align="start">
                 <Inspector board={board} card={inspected} busy={busy} setBoard={setBoard} mark={mark} onClose={() => setInspecting(null)} />
@@ -424,8 +510,7 @@ function BoardView() {
             )}
           </ReactFlow>
 
-          {empty && !busy && board && <Start board={board} error={error} ask={ask} />}
-          {!empty && (
+          {(
             <div className="dock">
               <div className="seg-tool">
                 <button className={!panning ? "on" : ""} title="Select  V" onClick={() => setTool("select")}><CursorIcon size={16} weight={!panning ? "fill" : "regular"} /></button>
@@ -451,7 +536,8 @@ function BoardView() {
         </div>
       )}
       </main>
-        {dir && agentOpen && !empty && <AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={auth} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} />}
+        {!dir && <SideSlide open={boardsOpen} width={agentWidth}><BoardsSidebar recent={recent} onOpen={load} width={agentWidth} forget={(d) => { window.api.forget(d); setRecent((r) => (r ?? []).filter((x) => x.dir !== d)); }} /></SideSlide>}
+        {dir && <SideSlide open={agentOpen} width={agentWidth}><AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={auth} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} /></SideSlide>}
 
     </div>
   );

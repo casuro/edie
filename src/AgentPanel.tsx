@@ -3,12 +3,14 @@
 // type on 21px lines with every message headed by a face, the name and the time, the work
 // folded into Kokonut UI's loading step, and Kokonut UI's AI Prompt with its AI Model Selector.
 
-import { CaretRightIcon, StopIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, StopIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ThinkingOrb, type OrbState } from "thinking-orbs";
 import AIModelSelector, { type EffortLevel, type ModelOption, type ModelSelection } from "@/components/kokonutui/ai-model-selector";
 import AIPrompt from "@/components/kokonutui/ai-prompt";
 import { ShimmerText } from "@/components/ui/shimmer-text";
+import AIAgentLanes from "@/components/kokonutui/ai-agent-lanes";
+import { lanesOf } from "./lanes";
 import { cn } from "@/lib/utils";
 import Markdown from "react-markdown";
 import type { Auth, Board, Meta, Round } from "./types";
@@ -66,14 +68,16 @@ function orbState(status: string): OrbState {
 /** One turn, as plain as a chat can be: your bubble, one grey line for the work, Claude's words. */
 function RoundView({ r, live }: { r: Round; live: boolean }) {
   // Claude's notes while it works belong with its steps; only what it says last is its reply.
-  const texts = r.events.filter((e) => e.kind === "text");
+  // Claude's own words only: what its helpers wrote to it is in their lanes.
+  const texts = r.events.filter((e) => e.kind === "text" && !e.parent);
   const reply = !live && texts.length ? texts[texts.length - 1] : null;
-  const work = r.events.filter((e) => e.kind === "tool" || (e.kind === "text" && e !== reply)).map((e) => e.text);
+  const work = r.events.filter((e) => !e.parent && (e.kind === "tool" || (e.kind === "text" && e !== reply))).map((e) => e.text);
   const errors = r.events.filter((e) => e.kind === "error");
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!live) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [live]);
   const end = live ? now : r.end ? new Date(r.end).getTime() : null;
+  const lanes = lanesOf(r, live, now);
   const secs = end ? Math.max(0, Math.round((end - new Date(r.at).getTime()) / 1000)) : null;
   return (
     <div className="flex flex-col gap-2">
@@ -82,13 +86,19 @@ function RoundView({ r, live }: { r: Round; live: boolean }) {
           {r.message || `Sent ${r.changes.length} change${r.changes.length > 1 ? "s" : ""} from the board`}
         </p>
       )}
-      {(work.length > 0 || live) && (
+      {/* While Claude works, its current step shows once, on the line above the prompt; here only
+          what it says. When the round ends its notes fold into one line with the steps. */}
+      {!live && work.length > 0 && (
         <button type="button" onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1 self-start text-[12px] text-casuro-dark/40 hover:text-casuro-dark/70">
-          {live ? <ShimmerText>{work[work.length - 1] ?? "Working"}</ShimmerText> : <span>{secs !== null ? `Worked for ${formatElapsed(secs)}` : `${work.length} steps`}</span>}
-          {!live && <CaretRightIcon size={10} weight="bold" className={open ? "rotate-90" : ""} />}
+          <span>{secs !== null ? `Worked for ${formatElapsed(secs)}` : `${work.length} steps`}{lanes ? ` · ${lanes.lanes.length - 1} helpers` : ""}</span>
+          <CaretRightIcon size={10} weight="bold" className={open ? "rotate-90" : ""} />
         </button>
       )}
-      {open && !live && <ul className="space-y-0.5 border-l border-casuro-dark/10 pl-3 text-[12px] leading-[18px] text-casuro-dark/45">{work.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+      {lanes && (live || open) && (
+        <AIAgentLanes task={r.message || "Research"} lanes={lanes.lanes} liveNow={lanes.liveNow} replaySeconds={live ? undefined : 8} className="my-1" />
+      )}
+      {open && !live && !lanes && <ul className="space-y-0.5 border-l border-casuro-dark/10 pl-3 text-[12px] leading-[18px] text-casuro-dark/45">{work.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+      {live && texts.map((e, i) => <div key={i} className={MD}><Markdown>{e.text}</Markdown></div>)}
       {reply && <div className={MD}><Markdown>{reply.text}</Markdown></div>}
       {errors.map((e, i) => <p key={i} className="text-[12px] text-destructive">{e.text}</p>)}
     </div>
@@ -148,7 +158,13 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, choice, on
       {pending.length > 0 && (
         <button type="button" disabled={!auth?.ok} onClick={() => ask("")}
           className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-casuro-dark transition-[background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-black/5 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-blue-500">
-          Send them
+          Send
+        </button>
+      )}
+      {pending.length > 0 && (
+        <button type="button" onClick={() => window.api.discardPending()} title="Don't send these changes" aria-label="Don't send these changes"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-casuro-dark/45 transition-colors hover:bg-black/5 hover:text-casuro-dark">
+          <XIcon size={12} weight="bold" />
         </button>
       )}
     </div>

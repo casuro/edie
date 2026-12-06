@@ -70,10 +70,12 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEv
     "--output-format", "stream-json",
     "--verbose",
     "--permission-mode", "acceptEdits",
-    "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "WebSearch", "WebFetch",
+    "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "WebSearch", "WebFetch", "Task",
     "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cp:*)", "Bash(python3:*)", "Bash(node:*)", "Bash(uvx:*)",
     "--append-system-prompt", system,
   ];
+  // The research helpers Claude can send out side by side (Agent Lanes draw them in the chat).
+  args.push("--agents", JSON.stringify(SCOUTS));
   for (const d of addDirs) args.push("--add-dir", d);
   if (model) args.push("--model", model);
   if (effort) args.push("--effort", effort);
@@ -107,12 +109,22 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEv
       } else if (!checked) {
         continue;
       } else if (m.type === "assistant") {
+        // `parent` is the helper a step belongs to (the Task call that started it); none for Claude itself.
+        const parent = m.parent_tool_use_id || undefined;
         for (const c of m.message?.content || []) {
-          if (c.type === "text" && c.text.trim()) onEvent({ kind: "text", text: c.text.trim() });
-          if (c.type === "tool_use") onEvent({ kind: "tool", text: describeTool(c) });
+          if (c.type === "text" && c.text.trim()) onEvent({ kind: "text", text: c.text.trim(), parent, at: Date.now() });
+          if (c.type === "tool_use") onEvent({ kind: "tool", text: describeTool(c), tool: c.name, id: c.id, parent, at: Date.now(),
+            ...(c.name === "Task" || c.name === "Agent" ? { tool: "Task", agent: c.input?.subagent_type, task: c.input?.description || c.input?.prompt?.slice(0, 80) } : {}) });
+        }
+      } else if (m.type === "user") {
+        // A helper finished when the result of its Task call comes back.
+        for (const c of m.message?.content || []) {
+          if (c.type === "tool_result") onEvent({ kind: "done-step", id: c.tool_use_id, parent: m.parent_tool_use_id || undefined, at: Date.now() });
         }
       } else if (m.type === "result") {
-        onEvent({ kind: "done", ok: !m.is_error, text: m.is_error ? String(m.result || m.subtype) : "", sessionId: m.session_id });
+        const u = m.usage || {};
+        onEvent({ kind: "done", ok: !m.is_error, text: m.is_error ? String(m.result || m.subtype) : "", sessionId: m.session_id,
+          usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, turns: m.num_turns || 0 } });
       }
     }
   });
@@ -124,6 +136,19 @@ function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEv
   return { stop: () => stop("Stopped.") };
 }
 
+/** Scouts Claude sends out in parallel to find work worth learning from. Fast, read-only. */
+const SCOUTS = {
+  "inspiration-scout": {
+    description: "Searches the web for reference videos, motion styles and visual work for a video brief, and reports the best few with links and what to take from each. Send several at once, each with a different angle.",
+    prompt:
+      "You research inspiration for a short video. Use web search and page fetches to find real, recent, high-quality examples: launch films, product videos, motion-design reels, studio work. " +
+      "For each pick give: title, the page URL, a thumbnail image URL if the page has one (og:image, or https://i.ytimg.com/vi/<id>/hqdefault.jpg for YouTube), the source (YouTube, Vimeo, Behance, a studio site...), and one line on what to take from it (pacing, hook, type, colour, structure). " +
+      "Return 4 to 6 picks, no more, as a plain list. Do not download files or write anything.",
+    tools: ["WebSearch", "WebFetch"],
+    model: "sonnet",
+  },
+};
+
 function describeTool(c) {
   const i = c.input || {};
   switch (c.name) {
@@ -133,6 +158,9 @@ function describeTool(c) {
     case "WebSearch": return `Searched "${i.query}"`;
     case "WebFetch": return `Opened ${i.url}`;
     case "Skill": return `Loaded skill ${i.skill}`;
+    case "Monitor": return "Waiting for the scouts";
+    case "TodoWrite": return "Planning";
+    case "Agent": case "Task": return `Sent ${i.subagent_type === "inspiration-scout" ? "a scout" : "a helper"}: ${i.description || ""}`;
     default: return c.name;
   }
 }

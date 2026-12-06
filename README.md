@@ -1,3 +1,5 @@
+<p><img src="assets/logo.svg" alt="Edie" width="72" height="72" /></p>
+
 # Edie
 
 Edie edits video with you. A desktop app where Claude Code lays out your video as small playable clips on a free canvas: ideas, takes to choose between, references, questions. You star, reject, move and comment on single clips, then send it back; Claude answers each comment and makes new takes. When the design is settled, Claude renders full previews that you watch and comment on at a moment.
@@ -32,6 +34,10 @@ The app starts the `claude` command on your machine, as you would in a terminal.
 - a round stops at once if Claude Code reports it would use an API key.
 
 Each person who uses the app runs it on their own plan, signed in with their own account. Usage counts against that plan's limits. See Anthropic's [terms for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) for what your plan covers.
+
+## Product usage data
+
+Edie sends small anonymous usage events (a hashed random install id, the model and effort of a round, how long it took, which features were used), never your prompts, replies, footage, names or paths. Turn it off with `DO_NOT_TRACK=1`. See [TELEMETRY.md](TELEMETRY.md).
 
 ## Using it
 

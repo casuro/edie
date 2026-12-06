@@ -148,6 +148,8 @@ interface AIPromptProps {
   /** Called with the files picked, dropped or pasted into the prompt. */
   onAttach?: (files: FileList | File[]) => void;
   className?: string;
+  /** Changed for the board app: the send button's face, an up arrow unless given (the home uses Enter's arrow). */
+  sendIcon?: ReactNode;
 }
 
 const DEFAULT_COMMANDS: PromptCommand[] = [
@@ -506,6 +508,7 @@ function CommandPill({
 }
 
 function SendButton({
+  icon,
   responding,
   canSend,
   onSend,
@@ -515,6 +518,7 @@ function SendButton({
   canSend: boolean;
   onSend: () => void;
   onStop: () => void;
+  icon?: ReactNode;
 }) {
   // One button with two faces. The faces crossfade with a little blur, so
   // Send turning into Stop reads as the same control changing state.
@@ -544,7 +548,7 @@ function SendButton({
           responding ? "opacity-0 blur-[2px]" : "opacity-100 blur-0"
         )}
       >
-        <ArrowUp className="size-4" strokeWidth={2.25} />
+        {icon ?? <ArrowUp className="size-4" strokeWidth={2.25} />}
       </span>
       <span
         aria-hidden="true"
@@ -825,6 +829,7 @@ export default function AI_Prompt({
   onAttach,
   commands = DEFAULT_COMMANDS,
   className,
+  sendIcon,
 }: AIPromptProps) {
   const [value, setValue] = useState("");
   const [command, setCommand] = useState<PromptCommand | null>(null);
@@ -1248,6 +1253,7 @@ export default function AI_Prompt({
             )}
             <div className="flex-1" />
             <SendButton
+              icon={sendIcon}
               canSend={canSend}
               onSend={submit}
               onStop={stop}

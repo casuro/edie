@@ -65,9 +65,13 @@ function Actions({ card, ctx }: { card: Card; ctx: Ctx }) {
   );
 }
 
+const ASPECT = { "16:9": "16 / 9", "9:16": "9 / 16", "1:1": "1 / 1" } as const;
+/** A card's width on the canvas: a tall frame is narrower, so it is not a giant on the board. */
+export const shotWidth = (c: Card, base = 300) => (c.aspect === "9:16" ? 170 : c.aspect === "1:1" ? 220 : base);
+
 function Frame({ card, ctx, play }: { card: Card; ctx: Ctx; play: boolean }) {
   return (
-    <div className="frame">
+    <div className="frame" style={card.aspect ? { aspectRatio: ASPECT[card.aspect] } : undefined}>
       {card.media ? <Media src={card.media} play={play} /> : <div className="m m-empty"><span>{card.title}</span></div>}
       {card.time && <span className="tc">{card.time}</span>}
       {isVideo(card.media ?? "") && !play && <span className="play"><PlayIcon size={10} weight="fill" /></span>}
@@ -88,7 +92,7 @@ export function ShotNode({ data, selected }: NodeProps & { data: CardData }) {
   const { card: c, ctx } = data;
   const { hover, bind } = useHover();
   return (
-    <div className={`shot ${c.status ? `s-${c.status}` : ""} ${selected ? "sel" : ""} ${c.kind === "reference" ? "ref" : ""}`} {...bind}>
+    <div className={`shot ${c.status ? `s-${c.status}` : ""} ${selected ? "sel" : ""} ${c.kind === "reference" ? "ref" : ""}`} style={c.aspect ? { width: shotWidth(c) } : undefined} {...bind}>
       <Handle type="target" position={Position.Left} />
       <Frame card={c} ctx={ctx} play={hover} />
       <div className="cap">
@@ -111,7 +115,7 @@ export function SetNode({ data, selected }: NodeProps & { data: CardData }) {
   const { hover, bind } = useHover();
   if (!take) return null;
   return (
-    <div className={`shot set ${selected ? "sel" : ""} ${take.status ? `s-${take.status}` : ""}`} {...bind}>
+    <div className={`shot set ${selected ? "sel" : ""} ${take.status ? `s-${take.status}` : ""}`} style={take.aspect ? { width: shotWidth(take, 320) } : undefined} {...bind}>
       <Handle type="target" position={Position.Left} />
       <div className="stack-edge" />
       <Frame card={take} ctx={ctx} play={hover} />
@@ -172,7 +176,7 @@ export function GroupNode({ id, data, selected }: NodeProps & { data: CardData }
   const zoom = useViewportStore((st) => st.transform[2]);
   const k = Math.min(1.4, Math.max(1, 1 / zoom));
   return (
-    <div className={`group ${selected ? "sel" : ""}`}>
+    <div className={`board-group ${selected ? "sel" : ""}`}>
       <NodeResizer isVisible={selected && !ctx.busy} minWidth={240} minHeight={160} lineClassName="rz-line" handleClassName="rz-handle"
         onResizeEnd={(_e, p) => ctx.resize(id, { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.width), h: Math.round(p.height) })} />
       <div className="group-label" style={{ transform: `scale(${k})` }} onDoubleClick={(e) => { e.stopPropagation(); if (!ctx.busy) setEditing(true); }}>
@@ -209,6 +213,6 @@ export function cardSize(c: Card): { w: number; h: number } {
     case "set": return { w: 320, h: 230 };
     case "quote": return { w: 230, h: 80 };
     case "question": case "note": return { w: 260, h: 36 };
-    default: return { w: 300, h: 200 };
+    default: return c.aspect === "9:16" ? { w: 170, h: 340 } : c.aspect === "1:1" ? { w: 220, h: 260 } : { w: 300, h: 200 };
   }
 }
