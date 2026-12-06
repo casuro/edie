@@ -1,0 +1,201 @@
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { Readable } = require("node:stream");
+const claude = require("./claude.cjs");
+
+// media://f/<encoded path inside the open project> serves the project's own files, with ranges for video.
+protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
+
+const STATE = () => path.join(app.getPath("userData"), "state.json");
+const SYSTEM = fs.readFileSync(path.join(__dirname, "system.md"), "utf8");
+const MIME = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
+
+let win = null;
+let project = null; // absolute folder
+let lastWritten = ""; // what we last wrote, so the watcher ignores our own saves
+let job = null;
+
+const boardPath = () => path.join(project, "board.json");
+const metaDir = () => path.join(project, ".board");
+const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
+const loadState = () => readJSON(STATE(), {});
+const saveState = (s) => fs.writeFileSync(STATE(), JSON.stringify({ ...loadState(), ...s }, null, 2));
+const send = (ch, v) => win && !win.isDestroyed() && win.webContents.send(ch, v);
+
+function emptyBoard(name) {
+  return { title: name, brief: "", sources: [], nodes: [], edges: [], comments: [] };
+}
+
+function openProject(dir) {
+  project = dir;
+  fs.mkdirSync(metaDir(), { recursive: true });
+  for (const d of ["samples", "refs"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  if (!fs.existsSync(boardPath())) fs.writeFileSync(boardPath(), JSON.stringify(emptyBoard(path.basename(dir)), null, 2));
+  saveState({ project: dir });
+  fs.unwatchFile(boardPath());
+  fs.watchFile(boardPath(), { interval: 400 }, () => {
+    const text = fs.readFileSync(boardPath(), "utf8");
+    if (text === lastWritten) return;
+    try { send("board", JSON.parse(text)); } catch { /* mid-write; the next save will land */ }
+  });
+  win?.setTitle(`Board - ${path.basename(dir)}`);
+  return { dir, board: readJSON(boardPath(), emptyBoard(path.basename(dir))), meta: readJSON(path.join(metaDir(), "meta.json"), { round: 0, log: [] }) };
+}
+
+/** What the person did since the last turn, in plain lines for the prompt. */
+function changesSince(prev, cur) {
+  const lines = [];
+  const pn = new Map((prev?.nodes || []).map((n) => [n.id, n]));
+  const cn = new Map(cur.nodes.map((n) => [n.id, n]));
+  const label = (n) => `${n.kind} ${n.id} "${n.title || (n.body || "").slice(0, 40)}"`;
+  for (const n of cur.nodes) {
+    const p = pn.get(n.id);
+    if (!p) { if (n.by === "you") lines.push(`added ${label(n)}${n.body ? `: ${n.body}` : ""}${n.media ? ` (media ${n.media})` : ""}`); continue; }
+    if ((p.status || null) !== (n.status || null)) lines.push(n.status ? `${n.status} ${label(n)}` : `cleared the mark on ${label(n)}`);
+    if (n.by === "you" && (p.title !== n.title || p.body !== n.body)) lines.push(`edited ${label(n)}: ${n.body || ""}`);
+    if (Math.hypot((p.x || 0) - (n.x || 0), (p.y || 0) - (n.y || 0)) > 120) lines.push(`moved ${label(n)}`);
+  }
+  for (const p of prev?.nodes || []) if (!cn.has(p.id)) lines.push(`deleted ${label(p)}`);
+  const pe = new Set((prev?.edges || []).map((e) => e.id));
+  const ce = new Set(cur.edges.map((e) => e.id));
+  for (const e of cur.edges) if (!pe.has(e.id)) lines.push(`connected ${e.from} -> ${e.to}${e.label ? ` ("${e.label}")` : ""}`);
+  for (const e of prev?.edges || []) if (!ce.has(e.id)) lines.push(`removed the arrow ${e.from} -> ${e.to}`);
+  for (const c of cur.comments) if (c.by === "you" && !c.resolved) {
+    const n = cn.get(c.node);
+    lines.push(`commented on ${n ? label(n) : c.node}: "${c.text}"`);
+  }
+  return lines;
+}
+
+function pendingCount() {
+  if (!project) return 0;
+  return changesSince(readJSON(path.join(metaDir(), "sent.json"), null), readJSON(boardPath(), emptyBoard(""))).length;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 940, minWidth: 900, minHeight: 600, backgroundColor: "#ffffff", titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 14 },
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false },
+  });
+  win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+}
+
+app.whenReady().then(() => {
+  protocol.handle("media", async (req) => {
+    if (!project) return new Response("no project", { status: 404 });
+    const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+    const file = path.resolve(project, rel);
+    if (!file.startsWith(project + path.sep) || !fs.existsSync(file)) return new Response("not found", { status: 404 });
+    const size = fs.statSync(file).size;
+    const type = MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+    const range = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") || "");
+    if (range) {
+      const start = range[1] ? +range[1] : 0;
+      const end = range[2] ? Math.min(+range[2], size - 1) : size - 1;
+      return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), {
+        status: 206, headers: { "Content-Type": type, "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes" },
+      });
+    }
+    return new Response(Readable.toWeb(fs.createReadStream(file)), { headers: { "Content-Type": type, "Content-Length": String(size), "Accept-Ranges": "bytes" } });
+  });
+
+  ipcMain.handle("auth", () => claude.authStatus());
+  ipcMain.handle("restore", () => {
+    // A board folder can be passed on the command line; skip the app's own folder, which Electron also passes in development.
+    const own = path.resolve(app.getAppPath());
+    const argDir = process.argv.slice(1).find((a) => !a.startsWith("-") && path.resolve(a) !== own && fs.existsSync(a) && fs.statSync(a).isDirectory());
+    const dir = argDir ? path.resolve(argDir) : loadState().project;
+    return dir && fs.existsSync(dir) ? openProject(dir) : null;
+  });
+  ipcMain.handle("open", async () => {
+    const r = await dialog.showOpenDialog(win, { title: "Open or create a board folder", properties: ["openDirectory", "createDirectory"] });
+    return r.canceled ? null : openProject(r.filePaths[0]);
+  });
+  ipcMain.handle("pickSources", async () => {
+    const r = await dialog.showOpenDialog(win, { title: "Source videos", properties: ["openFile", "multiSelections"], filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "webm", "mkv"] }] });
+    return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle("save", (_e, board) => {
+    if (!project) return;
+    lastWritten = JSON.stringify(board, null, 2);
+    fs.writeFileSync(boardPath(), lastWritten);
+    send("pending", pendingCount());
+  });
+  ipcMain.handle("pending", () => pendingCount());
+  ipcMain.handle("importFile", (_e, src) => {
+    // A file dropped on the board is copied into refs/ so the board travels with its folder.
+    const name = path.basename(src).replace(/[^\w.-]+/g, "-");
+    let dest = path.join(project, "refs", name), i = 1;
+    while (fs.existsSync(dest)) dest = path.join(project, "refs", `${i++}-${name}`);
+    fs.copyFileSync(src, dest);
+    return path.relative(project, dest);
+  });
+  ipcMain.handle("importData", (_e, { name, bytes }) => {
+    const dest = path.join(project, "refs", `${Date.now()}-${name.replace(/[^\w.-]+/g, "-")}`);
+    fs.writeFileSync(dest, Buffer.from(bytes));
+    return path.relative(project, dest);
+  });
+  ipcMain.handle("reveal", () => project && shell.openPath(project));
+
+  ipcMain.handle("ask", async (_e, { message }) => {
+    if (!project || job) return { ok: false, reason: job ? "Claude is already working." : "Open a board first." };
+    const auth = await claude.authStatus();
+    if (!auth.ok) return { ok: false, reason: auth.reason };
+
+    const board = readJSON(boardPath(), null);
+    if (!board) return { ok: false, reason: "board.json is not valid JSON." };
+    const metaFile = path.join(metaDir(), "meta.json");
+    const meta = readJSON(metaFile, { round: 0, log: [] });
+    const prev = readJSON(path.join(metaDir(), "sent.json"), null);
+    const round = meta.round + 1;
+    const changes = changesSince(prev, board);
+    const first = !prev || board.nodes.length === 0;
+
+    const prompt = [
+      `Round ${round}.`,
+      first ? `Draft the board from the brief${board.sources.length ? " and the sources" : ""}.` : "",
+      board.brief && first ? `Brief: ${board.brief}` : "",
+      board.sources.length && first ? `Sources:\n${board.sources.map((s) => `- ${s}`).join("\n")}` : "",
+      changes.length ? `Since your last turn the person:\n${changes.map((l) => `- ${l}`).join("\n")}` : "",
+      message ? `They also said: ${message}` : "",
+      "Update board.json.",
+    ].filter(Boolean).join("\n\n");
+
+    fs.writeFileSync(path.join(metaDir(), "sent.json"), JSON.stringify(board, null, 2));
+    const entry = { round, at: new Date().toISOString(), message: message || "", changes, events: [] };
+    meta.round = round;
+    meta.log = [...(meta.log || []), entry];
+    const persist = () => fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+    persist();
+    send("pending", 0);
+
+    const dirs = [...new Set((board.sources || []).map((s) => path.dirname(s)).filter((d) => fs.existsSync(d)))];
+    job = claude.run({
+      cwd: project, prompt, system: SYSTEM, sessionId: meta.sessionId, addDirs: dirs,
+      onEvent: (ev) => {
+        if (ev.kind === "session") { meta.sessionId = ev.sessionId; persist(); }
+        if (ev.kind === "done" && ev.sessionId) meta.sessionId = ev.sessionId;
+        if (ev.kind === "text" || ev.kind === "tool" || ev.kind === "error") { entry.events.push({ kind: ev.kind, text: ev.text }); persist(); }
+        if (ev.kind === "closed") {
+          job = null;
+          // Whatever Claude wrote is the new baseline: its own changes are not the person's feedback.
+          const after = readJSON(boardPath(), null);
+          if (after) fs.writeFileSync(path.join(metaDir(), "sent.json"), JSON.stringify(after, null, 2));
+          entry.done = true;
+          persist();
+          if (after) send("board", after);
+          send("pending", pendingCount());
+        }
+        send("claude", { round, ...ev });
+      },
+    });
+    return { ok: true, round, plan: auth.plan };
+  });
+  ipcMain.handle("stop", () => { job?.stop(); });
+
+  createWindow();
+});
+
+app.on("window-all-closed", () => app.quit());

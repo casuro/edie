@@ -1,0 +1,24 @@
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
+
+const on = (ch) => (fn) => {
+  const h = (_e, v) => fn(v);
+  ipcRenderer.on(ch, h);
+  return () => ipcRenderer.removeListener(ch, h);
+};
+
+contextBridge.exposeInMainWorld("api", {
+  auth: () => ipcRenderer.invoke("auth"),
+  restore: () => ipcRenderer.invoke("restore"),
+  open: () => ipcRenderer.invoke("open"),
+  pickSources: () => ipcRenderer.invoke("pickSources"),
+  save: (board) => ipcRenderer.invoke("save", board),
+  pending: () => ipcRenderer.invoke("pending"),
+  importFile: (file) => ipcRenderer.invoke("importFile", webUtils.getPathForFile(file)),
+  importData: (name, bytes) => ipcRenderer.invoke("importData", { name, bytes }),
+  reveal: () => ipcRenderer.invoke("reveal"),
+  ask: (message) => ipcRenderer.invoke("ask", { message }),
+  stop: () => ipcRenderer.invoke("stop"),
+  onBoard: on("board"),
+  onClaude: on("claude"),
+  onPending: on("pending"),
+});
