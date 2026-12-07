@@ -9,8 +9,6 @@
     "deploy": "astro build && bunx wrangler pages deploy dist --project-name edie --branch main"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "^5.3.1",
-    "@fontsource-variable/funnel-sans": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "astro": "^7.4.14",
     "simple-icons": "^16.40.0"

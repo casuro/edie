@@ -1,5 +1,9 @@
-/* Edie's site wears the app's own look and nothing else: Funnel Sans, ink on a cool near-white,
+/* Edie's site: Switzer, with Zodiak for headings, ink on a cool near-white,
    the #F0F4F9 grey, hairlines instead of shadows. Emphasis is ink against grey, never colour. */
+@font-face { font-family: "Zodiak"; src: url("/fonts/zodiak-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 :root {
   --ink: #10121a;
   --ink-2: color-mix(in srgb, #10121a 62%, transparent);
@@ -8,8 +12,8 @@
   --card: #ffffff;
   --muted: #f0f4f9;
   --line: #e3e9f1;
-  --serif: "Fraunces Variable", Georgia, serif;
-  --sans: "Funnel Sans Variable", -apple-system, system-ui, sans-serif;
+  --serif: "Zodiak", Georgia, serif;
+  --sans: "Switzer", -apple-system, system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   --page: 1080px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -48,7 +52,7 @@ section { padding-top: 136px; }
 /* Hero: centred. A badge, the line, one sentence, one button, the code link, a quiet note. */
 .hero { padding-top: 80px; text-align: center; }
 .badge { display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--muted); font: 11.5px var(--mono); color: var(--ink-2); }
-h1, h2 { font-family: var(--serif); font-variation-settings: "SOFT" 100, "WONK" 0; font-optical-sizing: auto; }
+h1, h2 { font-family: var(--serif); font-optical-sizing: auto; }
 h1 { margin-top: 22px; font-size: clamp(42px, 6.6vw, 80px); line-height: 1.02; letter-spacing: -0.03em; font-weight: 500; }
 h1 span, h1 em { display: block; }
 .lede { max-width: 620px; margin: 26px auto 0; font-size: 19px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
@@ -139,9 +143,9 @@ h2.small { font-size: clamp(26px, 3vw, 36px); }
 .ai-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--muted); font-size: 12.5px; white-space: nowrap; color: var(--ink-2); }
 .ai-chip.live { background: var(--ink); color: #fff; }
 .price { display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; aspect-ratio: 1 / 0.86; padding: 30px 36px 34px; color: #fff; }
-.zero { font: 500 clamp(120px, 16vw, 190px) / 0.86 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 0; letter-spacing: -0.05em; }
+.zero { font: 500 clamp(120px, 16vw, 190px) / 0.86 var(--serif); letter-spacing: -0.05em; }
 .nos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto auto; justify-content: center; gap: 6px 40px; }
-.nos li { white-space: nowrap; font: 500 24px / 1.2 var(--serif); font-variation-settings: "SOFT" 100, "WONK" 0; letter-spacing: -0.02em; }
+.nos li { white-space: nowrap; font: 500 24px / 1.2 var(--serif); letter-spacing: -0.02em; }
 .nos em { color: rgba(255, 255, 255, 0.62); }
 
 /* Install. */

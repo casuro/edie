@@ -1,6 +1,4 @@
 ---
-import "@fontsource-variable/fraunces/full.css";
-import "@fontsource-variable/funnel-sans";
 import "@fontsource-variable/geist-mono";
 import "../styles/site.css";
 import { siYoutube, siInstagram, siTiktok, siFacebook, siMeta, siX, siThreads, siSnapchat, siPinterest } from "simple-icons";
@@ -13,7 +11,23 @@ const site = "https://edie-9pt.pages.dev";
 const dmg = (arch: "arm64" | "x64") => `${repo}/releases/latest/download/Edie-${arch}.dmg`;
 const title = "Edie: the free video studio for the AI you already have";
 const description =
-  "Edie turns an idea and your footage into a script, a storyboard and a finished cut. Free and open source, it runs on your own AI subscription: no credits, no account, no bill from us.";
+  "Edie is a free, open source video studio for Mac. It turns an idea and your footage into a finished video using the Claude or Codex plan you already have.";
+// What search engines read about the app, in their own format.
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Edie",
+  description,
+  url: site,
+  image: `${site}/og.png`,
+  applicationCategory: "MultimediaApplication",
+  operatingSystem: "macOS",
+  softwareVersion: "0.1.0",
+  downloadUrl: `${repo}/releases/latest`,
+  license: "https://opensource.org/licenses/MIT",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  author: { "@type": "Organization", name: "Casuro", url: "https://casuro.ai" },
+};
 
 const shapes = [
   { id: "film", name: "Launch film", ratio: "16:9", src: "/demo/film.mp4", line: ["From one idea,", "a finished film."] },
@@ -36,13 +50,26 @@ const nos = ["account", "credits", "watermark", "uploads"];
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="preload" href="/fonts/zodiak-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/switzer-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href={`${site}/`} />
+    <meta name="theme-color" content="#fbfcfe" />
+    <meta property="og:site_name" content="Edie" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={`${site}/`} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={`${site}/shots/hero.webp`} />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content={`${site}/og.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Edie, the free video studio for the AI you already have" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${site}/og.png`} />
+    <script type="application/ld+json" set:html={JSON.stringify(schema)} />
   </head>
   <body>
     <header class="nav">
@@ -59,8 +86,8 @@ const nos = ["account", "credits", "watermark", "uploads"];
           <em class="rise" style="--d:2">for the AI you already have.</em>
         </h1>
         <p class="lede rise" style="--d:3">
-          Go from one sentence to a script, a storyboard and a finished cut on one board. Bring your own subscription.
-          Fork the whole thing.
+          No need to pay for another subscription. Edie makes videos with the Claude or Codex plan you already have,
+          and puts it to good use.
         </p>
         <div class="ctas rise" style="--d:4">
           <a class="btn primary big" href={dmg("arm64")}>

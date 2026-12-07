@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://edie-9pt.pages.dev/sitemap.xml
