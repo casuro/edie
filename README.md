@@ -28,14 +28,23 @@ It runs on **your own AI subscription**: a Claude plan through Claude Code, or a
 
 ## Install
 
-You need:
+Download Edie for macOS:
 
-- macOS (Apple silicon or Intel)
+- [Apple silicon](https://github.com/casuro/edie/releases/latest/download/Edie-arm64.dmg)
+- [Intel](https://github.com/casuro/edie/releases/latest/download/Edie-x64.dmg)
+
+Open the disk image and drag Edie to Applications. Edie updates itself: when a new version is ready, an **Update** button appears in the top bar.
+
+You also need:
+
 - One agent signed in to your plan:
   - [Claude Code](https://claude.com/product/claude-code): run `claude` once in a terminal and sign in with your Claude account, or
   - [Codex](https://developers.openai.com/codex/cli): `npm install -g @openai/codex`, then `codex login` with your ChatGPT account
 - [ffmpeg](https://ffmpeg.org): `brew install ffmpeg`
-- [Bun](https://bun.sh)
+
+### Build from source
+
+With [Bun](https://bun.sh):
 
 ```sh
 git clone https://github.com/casuro/edie
@@ -75,6 +84,14 @@ New boards go in `~/Movies/Edie`. Keep boards out of folders iCloud syncs with "
 ## Product usage data
 
 Edie sends small anonymous usage events (a hashed random install id, the model and effort of a round, how long it took, which features were used), never your prompts, replies, footage, names or paths. Turn it off with `DO_NOT_TRACK=1`. [TELEMETRY.md](./TELEMETRY.md) lists every event.
+
+## Releasing
+
+For maintainers. A release is a signed, notarized build uploaded to a GitHub release; installed copies find it there.
+
+1. Set the new `version` in `apps/desktop/package.json`.
+2. With a Developer ID Application certificate in the keychain and `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` set for notarization, run `bun run dist` in `apps/desktop`.
+3. Create the release `v<version>` and upload from `apps/desktop/release`: both `.dmg` files, both `.zip` files and both `update-*.json` files.
 
 ## Feedback and contributing
 

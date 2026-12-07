@@ -6,7 +6,8 @@
   "scripts": {
     "build": "vite build",
     "start": "vite build && electron .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dist": "vite build && electron-builder --mac dmg zip --arm64 --x64 --publish never && node scripts/feed.cjs"
   },
   "dependencies": {
     "@fontsource-variable/funnel-sans": "^5.3.0",
@@ -32,10 +33,43 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   },
   "productName": "Edie",
-  "description": "A free-form canvas where Claude Code drafts a video edit as playable clips; you star, comment and iterate, on your own Claude subscription.",
-  "license": "MIT"
+  "description": "A free video studio that runs on the AI subscription you already have.",
+  "license": "MIT",
+  "author": "Casuro",
+  "build": {
+    "appId": "ai.casuro.edie",
+    "productName": "Edie",
+    "artifactName": "Edie-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "assets/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "asar": false,
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "assets/icon.png",
+      "identity": "Casuro, Inc. (P2VGAK23RZ)",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "darkModeSupport": true,
+      "hardenedRuntime": true,
+      "notarize": true
+    },
+    "dmg": {
+      "title": "Edie"
+    }
+  }
 }

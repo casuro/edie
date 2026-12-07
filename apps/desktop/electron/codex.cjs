@@ -16,6 +16,7 @@ const STRIP = ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG
 let found; // undefined: not looked yet
 function findCodex() {
   if (found !== undefined && (found === null || fs.existsSync(found))) return found;
+  if (process.env.EDIE_CODEX && fs.existsSync(process.env.EDIE_CODEX)) return (found = process.env.EDIE_CODEX); // development: another codex
   const home = os.homedir();
   const versions = (root, tail) => { try { return fs.readdirSync(root).sort().reverse().map((v) => path.join(root, v, tail)); } catch { return []; } };
   const dirs = [
@@ -162,25 +163,102 @@ const toml = (v) => JSON.stringify(String(v)); // a TOML basic string
  * Runs one turn. onEvent gets the same events claude.cjs sends:
  * { kind: "session" | "text" | "tool" | "done-step" | "done" | "error" | "closed", ... }. Returns { stop() }.
  */
-function run({ cwd, prompt, system, sessionId, model, effort, onEvent }) {
+/**
+ * One round. Codex runs as its app server, which, unlike `codex exec`, can stop and ask: when it wants
+ * something outside its sandbox it sends a request, Edie shows it as a card, and `answer` replies.
+ */
+function run({ cwd, prompt, system, sessionId, model, effort, browser, onEvent }) {
   const bin = findCodex();
   const config = [
     'forced_login_method="chatgpt"', // guard 3: a key cannot stand in for the plan
-    'approval_policy="never"',       // nobody is there to approve; the sandbox is the limit
+    'approval_policy="on-request"',  // inside the sandbox it works alone; to leave it, it asks
+    'approvals_reviewer="user"',
     'sandbox_mode="workspace-write"', // writes only inside the board folder
     "sandbox_workspace_write.network_access=true", // reference pages and thumbnails
     'web_search="live"',
+    // Edie's own browser, as an MCP server Codex starts. Its tools are Edie's own, so they never ask.
+    ...(browser ? [`mcp_servers.edie.command=${toml(browser.command)}`, `mcp_servers.edie.args=[${browser.args.map(toml).join(", ")}]`, `mcp_servers.edie.env={ ${Object.entries(browser.env).map(([k, v]) => `${k} = ${toml(v)}`).join(", ")} }`,
+      'mcp_servers.edie.default_tools_approval_mode="approve"'] : []),
     ...(model ? [`model=${toml(model)}`] : []),
     ...(effort ? [`model_reasoning_effort=${toml(effort)}`] : []),
   ];
-  const args = ["exec", ...(sessionId ? ["resume"] : []), "--json", "--skip-git-repo-check", ...config.flatMap((c) => ["-c", c]), ...(sessionId ? [sessionId] : []), "-"];
   // A new session is given Edie's instructions with its first message; a resumed one already has them.
   const input = sessionId ? prompt : `${system}\n\nYou have no helper agents here. Where the instructions tell you to send inspiration scouts, do that research yourself with web search, and keep to 6 to 8 references in all.\n\n---\n\n${prompt}`;
 
-  const child = spawn(bin, args, { cwd, env: cleanEnv(bin), stdio: ["pipe", "pipe", "pipe"] });
-  child.stdin.end(input);
-  let buf = "", stopped = false, stderr = "", finished = false;
-  const stop = (why) => { if (stopped) return; stopped = true; if (why) onEvent({ kind: "error", text: why }); child.kill("SIGTERM"); };
+  const child = spawn(bin, ["app-server", ...config.flatMap((c) => ["-c", c])], { cwd, env: cleanEnv(bin), stdio: ["pipe", "pipe", "pipe"] });
+  let buf = "", stopped = false, stderr = "", finished = false, thread = null, turn = null, base = null, total = null, lastError = "";
+  const write = (o) => { try { child.stdin.write(`${JSON.stringify(o)}\n`); } catch { /* it has gone */ } };
+  let next = 0;
+  const waiting = new Map(); // our request id -> what to do with the reply
+  const call = (method, params) => new Promise((resolve, reject) => { const id = ++next; waiting.set(id, { resolve, reject }); write({ id, method, params }); });
+  const asks = new Map(); // card id -> how to reply to Codex
+  const end = () => { try { child.stdin.end(); } catch { /* gone */ } setTimeout(() => child.kill("SIGTERM"), 300); };
+  const fail = (text) => { if (finished || stopped) return; finished = true; onEvent({ kind: "done", ok: false, text }); end(); };
+  const stop = (why) => {
+    if (stopped) return;
+    stopped = true;
+    if (why) onEvent({ kind: "error", text: why });
+    for (const id of asks.keys()) onEvent({ kind: "asked", id, yes: false });
+    asks.clear();
+    if (thread && turn) write({ id: ++next, method: "turn/interrupt", params: { threadId: thread, turnId: turn } });
+    end();
+  };
+
+  // Codex asks before it leaves the sandbox. Each kind of question has its own shape of answer.
+  const ask = (m) => {
+    const p = m.params || {}, id = `ask-${m.id}`;
+    // `tool` picks the card's icon; `once` is false where Codex can be told to stop asking for the session.
+    const card = (tool, title, detail, reply, once = true) => { asks.set(id, reply); onEvent({ kind: "ask", id, tool, title, detail: String(detail || "").slice(0, 600), once, at: Date.now() }); };
+    const decide = (yes, always) => write({ id: m.id, result: { decision: yes ? (always ? "acceptForSession" : "accept") : "decline" } });
+    if (m.method === "item/commandExecution/requestApproval") {
+      const net = p.networkApprovalContext;
+      card(net ? "web" : "bash", net ? "Reach a site" : "Run a command", net ? net.host : bare(p.command) || p.reason, decide, false);
+    } else if (m.method === "item/fileChange/requestApproval") {
+      card("file", p.grantRoot ? "Write outside this board" : "Edit files", p.grantRoot || files.get(p.itemId) || p.reason, decide, false);
+    } else if (m.method === "item/permissions/requestApproval") {
+      const want = p.permissions || {};
+      card("access", "Allow more access", p.reason || [want.network ? "the network" : "", want.fileSystem ? "more folders" : ""].filter(Boolean).join(" and "),
+        (yes) => write({ id: m.id, result: { permissions: yes ? Object.fromEntries(Object.entries(want).filter(([, v]) => v)) : {}, scope: "turn" } }));
+    } else if (m.method === "mcpServer/elicitation/request") {
+      card("tool", `Use ${p.serverName}`, p.message || p.url, (yes) => write({ id: m.id, result: { action: yes ? "accept" : "decline", content: yes ? {} : null, _meta: null } }));
+    } else {
+      write({ id: m.id, error: { code: -32601, message: "Edie does not answer this request." } });
+    }
+  };
+  const files = new Map(); // a file change's id -> the files it touches, for its card
+
+  const note = (m) => {
+    const p = m.params || {}, it = p.item;
+    if (p.threadId && thread && p.threadId !== thread) return; // a helper thread's chatter
+    if (m.method === "turn/started") turn = p.turn?.id || turn;
+    else if (m.method === "item/started" && it) {
+      if (it.type === "fileChange") files.set(it.id, (it.changes || []).map((c) => path.basename(c.path || "")).filter(Boolean).join(", "));
+      if (describe(it)) onEvent({ kind: "tool", text: describe(it), tool: toolOf(it), id: it.id, at: Date.now() });
+    } else if (m.method === "item/completed" && it) {
+      if (it.type === "agentMessage") { if (String(it.text || "").trim()) onEvent({ kind: "text", text: it.text.trim(), at: Date.now() }); }
+      else if (describe(it)) onEvent({ kind: "done-step", id: it.id, at: Date.now() });
+    } else if (m.method === "thread/tokenUsage/updated") {
+      const t = p.tokenUsage || {};
+      if (!base && t.total && t.last) base = Object.fromEntries(Object.keys(t.total).map((k) => [k, (t.total[k] || 0) - (t.last[k] || 0)]));
+      total = t.total || total;
+    } else if (m.method === "serverRequest/resolved") {
+      // Codex stopped waiting (the turn ended or moved on): the card can no longer be answered.
+      const id = `ask-${p.requestId}`;
+      if (asks.delete(id)) onEvent({ kind: "asked", id, yes: false });
+    } else if (m.method === "error" && !p.willRetry) lastError = String(p.error?.message || "");
+    else if (m.method === "turn/completed") {
+      const t = p.turn || {};
+      if (stopped || finished) return;
+      if (t.status === "completed") {
+        finished = true;
+        const d = (k) => Math.max(0, (total?.[k] || 0) - (base?.[k] || 0)), cached = d("cachedInputTokens");
+        const counts = { input: Math.max(0, d("inputTokens") - cached), output: d("outputTokens"), cacheRead: cached, cacheWrite: d("cacheWriteInputTokens") };
+        onEvent({ kind: "done", ok: true, text: "", usage: { ...counts, turns: 0, cost: 0, models: { [model || "codex"]: { ...counts, cost: 0 } } } });
+        end();
+      } else if (t.status === "failed") fail(String(t.error?.message || lastError || "Codex could not finish this round."));
+      else end(); // interrupted
+    }
+  };
 
   child.stdout.on("data", (chunk) => {
     buf += chunk;
@@ -191,52 +269,50 @@ function run({ cwd, prompt, system, sessionId, model, effort, onEvent }) {
       if (!line) continue;
       let m;
       try { m = JSON.parse(line); } catch { continue; }
-      const it = m.item;
-      if (m.type === "thread.started") onEvent({ kind: "session", sessionId: m.thread_id, model });
-      else if (m.type === "item.started" && it && describe(it)) onEvent({ kind: "tool", text: describe(it), tool: toolOf(it), id: it.id, at: Date.now() });
-      else if (m.type === "item.completed" && it) {
-        if (it.type === "agent_message") { if (String(it.text || "").trim()) onEvent({ kind: "text", text: it.text.trim(), at: Date.now() }); }
-        else if (it.type === "error") onEvent({ kind: "error", text: String(it.message || "Codex reported a problem.") });
-        else if (describe(it)) {
-          // Some steps arrive only finished (a file change, a search): show them, then close them.
-          if (!["command_execution", "mcp_tool_call"].includes(it.type)) onEvent({ kind: "tool", text: describe(it), tool: toolOf(it), id: it.id, at: Date.now() });
-          onEvent({ kind: "done-step", id: it.id, at: Date.now() });
-        }
-      } else if (m.type === "turn.completed") {
-        finished = true;
-        const u = m.usage || {}, cached = u.cached_input_tokens || 0;
-        const counts = { input: Math.max(0, (u.input_tokens || 0) - cached), output: u.output_tokens || 0, cacheRead: cached, cacheWrite: u.cache_write_input_tokens || 0 };
-        onEvent({ kind: "done", ok: true, text: "", usage: { ...counts, turns: 0, cost: 0, models: { [model || "codex"]: { ...counts, cost: 0 } } } });
-      } else if (m.type === "turn.failed" || m.type === "error") {
-        finished = true;
-        onEvent({ kind: "done", ok: false, text: String(m.error?.message || m.message || "Codex could not finish this round.") });
-      }
+      if (m.method && m.id !== undefined) ask(m);
+      else if (m.method) note(m);
+      else if (waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w.reject(new Error(m.error.message || "Codex refused the request.")); else w.resolve(m.result); }
     }
   });
   child.stderr.on("data", (c) => { stderr += c; });
+  child.on("error", (e) => { fail(e.message); onEvent({ kind: "closed" }); });
   child.on("close", (code) => {
-    if (!stopped && !finished && code !== 0) onEvent({ kind: "error", text: stderr.trim().split("\n").filter((l) => !/^WARNING|^Reading additional input/.test(l)).slice(-3).join("\n") || `codex exited with ${code}` });
+    if (!stopped && !finished) onEvent({ kind: "error", text: stderr.trim().split("\n").filter((l) => !/^WARNING/.test(l)).slice(-3).join("\n") || `codex exited with ${code}` });
     onEvent({ kind: "closed" });
   });
-  return { stop: () => stop("Stopped.") };
+
+  (async () => {
+    await call("initialize", { clientInfo: { name: "edie", title: "Edie", version: "1.0.0" }, capabilities: null });
+    write({ method: "initialized" });
+    const opened = await call(sessionId ? "thread/resume" : "thread/start", { ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}), cwd });
+    thread = opened.thread.id;
+    onEvent({ kind: "session", sessionId: thread, model });
+    if (stopped) return;
+    const started = await call("turn/start", { threadId: thread, input: [{ type: "text", text: input, text_elements: [] }] });
+    turn = started.turn?.id || turn;
+  })().catch((e) => fail(e.message));
+
+  return {
+    stop: () => stop("Stopped."),
+    /** The person pressed Allow or Deny on a card. */
+    answer: (id, yes, always) => { const reply = asks.get(id); if (!reply) return false; asks.delete(id); reply(Boolean(yes), Boolean(always)); onEvent({ kind: "asked", id, yes: Boolean(yes) }); return true; },
+  };
 }
 
-const toolOf = (it) => ({ command_execution: "Bash", file_change: "Edit", web_search: "WebSearch", mcp_tool_call: "Tool" })[it.type] || "Tool";
+// Codex wraps every command in a login shell; show the command itself.
+const bare = (cmd) => String(cmd || "").replace(/^\/bin\/(?:zsh|bash|sh) -lc (['"])([\s\S]*)\1$/, "$2");
+const toolOf = (it) => ({ commandExecution: "Bash", fileChange: "Edit", webSearch: "WebSearch", mcpToolCall: "Tool" })[it.type] || "Tool";
 
 /** One line for a step, or null for steps the chat does not list (thinking, plans). */
 function describe(it) {
   switch (it.type) {
-    case "command_execution": {
-      // Codex wraps every command in a login shell; show the command itself.
-      const cmd = String(it.command || "").replace(/^\/bin\/(?:zsh|bash|sh) -lc (['"])([\s\S]*)\1$/, "$2");
-      return `Ran ${cmd.replace(/\s+/g, " ").slice(0, 90)}`;
-    }
-    case "file_change": {
+    case "commandExecution": return `Ran ${bare(it.command).replace(/\s+/g, " ").slice(0, 90)}`;
+    case "fileChange": {
       const files = (it.changes || []).map((c) => path.basename(c.path || "")).filter(Boolean);
       return files.length ? `Edited ${files.slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}` : "Edited files";
     }
-    case "web_search": return it.query ? `Searched "${it.query}"` : "Searched the web";
-    case "mcp_tool_call": return `Used ${it.tool || it.server || "a tool"}`;
+    case "webSearch": return it.query ? `Searched "${it.query}"` : "Searched the web";
+    case "mcpToolCall": return it.server === "edie" ? require("./claude.cjs").describeBrowser(it.tool, it.arguments || {}) : `Used ${it.tool || it.server || "a tool"}`;
     default: return null;
   }
 }

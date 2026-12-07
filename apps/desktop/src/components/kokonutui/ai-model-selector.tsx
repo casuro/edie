@@ -18,7 +18,7 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface EffortLevel {
@@ -124,13 +124,28 @@ function EffortTrack({
   const [dragging, setDragging] = useState(false);
   const count = levels.length;
 
+  // Stops are as wide as their words, so the thumb is measured from the chosen one.
+  const stops = useRef<(HTMLSpanElement | null)[]>([]);
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const names = levels.map((l) => l.label).join("|");
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = stops.current[value];
+      if (el) setThumb({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    if (!trackRef.current) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(trackRef.current);
+    return () => ro.disconnect();
+  }, [value, names]);
+
   const indexAt = (clientX: number) => {
-    const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect) {
-      return value;
+    for (let i = 0; i < count; i++) {
+      const rect = stops.current[i]?.getBoundingClientRect();
+      if (rect && clientX < rect.right) return i;
     }
-    const share = (clientX - rect.left) / rect.width;
-    return Math.min(count - 1, Math.max(0, Math.floor(share * count)));
+    return count - 1;
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -188,21 +203,17 @@ function EffortTrack({
             dragging && "duration-150"
           )}
           // Moved with translate, which skips layout, rather than left.
-          style={{
-            translate: `${value * 100}% 0`,
-            width: `${100 / count}%`,
-          }}
+          style={thumb ? { translate: `${thumb.left}px 0`, width: thumb.width } : { opacity: 0 }}
         />
         {levels.map((level, index) => (
           <span
             aria-hidden="true"
             className={cn(
-              "relative flex flex-1 items-center justify-center text-xs transition-colors duration-150",
-              index === value
-                ? "font-medium text-casuro-dark"
-                : "text-muted-foreground"
+              "relative flex flex-auto items-center justify-center px-1.5 text-xs transition-colors duration-150",
+              index === value ? "text-casuro-dark" : "text-muted-foreground"
             )}
             key={level.id}
+            ref={(el) => { stops.current[index] = el; }}
           >
             {level.label}
           </span>

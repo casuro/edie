@@ -1,4 +1,4 @@
-import { ArrowsOutSimpleIcon, ChatCircleIcon, PlayIcon, QuestionIcon, StarIcon, XIcon, NotePencilIcon, LinkSimpleIcon } from "@phosphor-icons/react";
+import { ArrowsOutSimpleIcon, ChatCircleIcon, PlayIcon, QuestionIcon, StarIcon, TrashIcon, XIcon, NotePencilIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import { Handle, NodeResizer, Position, useViewportStore, type NodeProps } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 import { isImage, isVideo, mediaUrl, type Card, type Status } from "./types";
@@ -9,6 +9,8 @@ export type Ctx = {
   mark: (id: string, s: Exclude<Status, null>) => void;
   open: (id: string) => void;
   enlarge: (id: string) => void;
+  /** Takes a card off the board (what the person added themselves; Claude's cards are rejected instead). */
+  remove: (id: string) => void;
   inspecting: string | null;
   rename: (id: string, title: string) => void;
   resize: (id: string, r: { x: number; y: number; w: number; h: number }) => void;
@@ -59,7 +61,10 @@ function Actions({ card, ctx }: { card: Card; ctx: Ctx }) {
         </>
       )}
       <button title="Star  S" className={card.status === "starred" ? "on" : ""} onClick={(e) => { stop(e); ctx.mark(card.id, "starred"); }}><StarIcon size={14} weight={card.status === "starred" ? "fill" : "regular"} /></button>
-      <button title="Reject  R" className={card.status === "rejected" ? "on" : ""} onClick={(e) => { stop(e); ctx.mark(card.id, "rejected"); }}><XIcon size={14} /></button>
+      {/* Your own card has nothing to reject: the same place deletes it. Claude's is rejected, so Claude learns from it. */}
+      {card.by === "you"
+        ? <button title="Delete  ⌫" onClick={(e) => { stop(e); ctx.remove(card.id); }}><TrashIcon size={14} /></button>
+        : <button title="Reject  R" className={card.status === "rejected" ? "on" : ""} onClick={(e) => { stop(e); ctx.mark(card.id, "rejected"); }}><XIcon size={14} /></button>}
       <button title="Comment" onClick={(e) => { stop(e); ctx.open(card.id); }}><ChatCircleIcon size={14} /></button>
     </div>
   );
@@ -162,6 +167,7 @@ export function PillNode({ data, selected }: NodeProps & { data: CardData }) {
       <span className="mark">{q ? <QuestionIcon size={13} weight="bold" /> : <NotePencilIcon size={13} weight="bold" />}</span>
       <span className="txt">{c.title || c.body || (q ? "Question" : "Empty note")}</span>
       <Badges card={c} ctx={ctx} />
+      {c.by === "you" && <button type="button" className="pill-del nodrag" title="Delete  ⌫" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); ctx.remove(c.id); }}><XIcon size={11} weight="bold" /></button>}
       <Handle type="source" position={Position.Right} />
     </div>
   );

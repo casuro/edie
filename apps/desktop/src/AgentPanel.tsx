@@ -3,11 +3,12 @@
 // type on 21px lines with every message headed by a face, the name and the time, the work
 // folded into Kokonut UI's loading step, and Kokonut UI's AI Prompt with its AI Model Selector.
 
-import { CaretRightIcon, StopIcon, XIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, HandPointingIcon, StopIcon, XIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ThinkingOrb, type OrbState } from "thinking-orbs";
 import AIModelSelector, { type EffortLevel, type ModelOption, type ModelSelection } from "@/components/kokonutui/ai-model-selector";
 import AIPrompt from "@/components/kokonutui/ai-prompt";
+import AIToolApproval, { type ToolCall } from "@/components/kokonutui/ai-tool-approval";
 import { ShimmerText } from "@/components/ui/shimmer-text";
 import AIAgentLanes from "@/components/kokonutui/ai-agent-lanes";
 import { lanesOf } from "./lanes";
@@ -77,6 +78,13 @@ export function knownChoice(c: Partial<ModelSelection> | null | undefined): Mode
   return { model: m.id, effort: m.efforts.some((e) => e.id === c?.effort) ? c!.effort! : m.defaultEffort ?? "high" };
 }
 
+/** Starting points on a new style; a click sends it. */
+const STYLE_IDEAS = [
+  "Warm lower thirds for creator videos",
+  "Bold title cards for a product launch",
+  "Clean captions for talking-head clips",
+];
+
 const CHAT_TYPE = "text-[13px] leading-[20px]";
 // Claude's replies as the builder sets markdown: paragraphs and lists on the chat's line, bold kept.
 const MD = "space-y-2 text-casuro-dark/85 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:space-y-1 [&_li]:pl-0.5 [&_li::marker]:text-casuro-dark/30 [&_strong]:font-semibold [&_code]:rounded [&_code]:bg-casuro-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12.5px] [&_a]:underline";
@@ -132,13 +140,23 @@ function RoundView({ r, live }: { r: Round; live: boolean }) {
   );
 }
 
-export function AgentPanel({ meta, board, focus, busy, pending, auth, models, choice, onChoice, ask, queued, queue, width, onWidth, onClose }: {
+export function AgentPanel({ meta, board, focus, busy, pending, auth, models, choice, onChoice, ask, queued, queue, asks, width, onWidth, onClose, centered }: {
   meta: Meta; board: Board; focus: (id: string) => void; busy: boolean; pending: string[]; auth: Auth | null; models: ModelOption[];
   choice: ModelSelection; onChoice: (c: ModelSelection) => void;
   ask: (m: string) => void; queued: string | null; queue: (m: string | null) => void;
+  /** What the agent is waiting on the person to allow or deny. */
+  asks: ToolCall[];
   width: number; onWidth: (w: number) => void; onClose: () => void;
+  /** Drawn as a plain chat in the middle of the page, not a side panel (a style before its page exists). */
+  centered?: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [seen, setSeen] = useState<string | null>(null);
+  useEffect(() => window.api.onBrowser((use) => setSeen(use.image)), []);
+  useEffect(() => { if (!busy) setSeen(null); }, [busy]);
+  // The person has Edie's browser up and is using it themselves.
+  const [held, setHeld] = useState(false);
+  useEffect(() => { window.api.browserHeld().then(setHeld); return window.api.onBrowserHeld(setHeld); }, []);
   const scroll = useRef<HTMLDivElement>(null);
   const last = meta.log[meta.log.length - 1];
   const live = busy && !!last && !last.done;
@@ -159,16 +177,45 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, models, ch
     window.addEventListener("pointerup", up);
   }, [onWidth]);
 
+  // The strip above the message box while a round runs: what the agent is doing, how long, and Stop.
+  // When Edie's browser is in use, what it shows sits at the left as a small picture (larger on hover),
+  // with the way to take the browser over beside Stop.
+  const showing = held || (live && !!seen);
+  const thumb = showing && (
+    <div className="group/pv relative shrink-0">
+      <div className="h-[42px] w-[75px] overflow-hidden rounded-md border border-casuro-dark/10 bg-background">
+        {seen && <img src={seen} alt="What the agent is looking at" className={cn("size-full object-cover", held && "opacity-40")} />}
+      </div>
+      {seen && <img src={seen} alt="" className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-[340px] max-w-none rounded-lg border border-casuro-dark/10 bg-background group-hover/pv:block" />}
+    </div>
+  );
+  const takeOver = showing && (held || !asks.length) && ( // a question comes first: it needs the room
+    <button type="button" onClick={() => (held ? window.api.browserHandBack() : window.api.browserTakeOver())}
+      className={cn("inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md font-medium transition-colors", held ? "bg-casuro-dark px-2 text-casuro-dark-foreground" : "w-6 justify-center text-casuro-dark hover:bg-black/5")}
+      title={held ? undefined : "Take over the browser"} aria-label={held ? undefined : "Take over the browser"}>
+      {held ? "Hand back" : <HandPointingIcon size={14} />}
+    </button>
+  );
   const working = live ? (
-    <div className="flex h-9 items-center gap-2 pr-1.5 pl-2.5 text-xs text-casuro-dark/70">
+    <div className={cn("flex items-center gap-2 pr-1.5 text-xs text-casuro-dark/70", showing ? "py-1.5 pl-1.5" : "h-9 pl-2.5")}>
+      {thumb}
       <ThinkingOrb state={orbState(status)} size={20} className="shrink-0" aria-hidden />
-      <ShimmerText className="min-w-0 truncate">{status}</ShimmerText>
-      <span className="shrink-0 tabular-nums text-muted-foreground">{formatElapsed(elapsed)}</span>
-      <button type="button" onClick={() => (confirm ? window.api.stop() : setConfirm(true))} title="Stop this round"
-        className={cn("ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 font-medium transition-colors hover:bg-black/5", confirm ? "text-destructive" : "text-casuro-dark")}>
-        <StopIcon className="size-3" weight="fill" />
-        {confirm ? "Stop round?" : "Stop"}
-      </button>
+      <ShimmerText className="min-w-0 truncate">{held ? "You have the browser" : asks.length ? "Waiting for you" : status}</ShimmerText>
+      {!asks.length && !showing && <span className="shrink-0 tabular-nums text-muted-foreground">{formatElapsed(elapsed)}</span>}
+      <span className="ml-auto flex shrink-0 items-center gap-0.5">
+        {takeOver}
+        <button type="button" onClick={() => (confirm ? window.api.stop() : setConfirm(true))} title="Stop this round"
+          className={cn("inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 font-medium transition-colors hover:bg-black/5", confirm ? "text-destructive" : "text-casuro-dark")}>
+          <StopIcon className="size-3" weight="fill" />
+          {confirm ? "Stop round?" : "Stop"}
+        </button>
+      </span>
+    </div>
+  ) : held ? (
+    <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-1.5 text-xs text-casuro-dark/70">
+      {thumb}
+      <span className="min-w-0 flex-1 truncate">You have the browser</span>
+      {takeOver}
     </div>
   ) : (
     // The tray's line at rest, drawn as the AI Prompt's own promo line is: what goes with the
@@ -199,15 +246,25 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, models, ch
   );
 
   return (
-    <aside className="relative h-full shrink-0" style={{ width }}>
-      <div className="flex h-full flex-col" style={{ width }}>
+    <aside className={cn("relative h-full", centered ? "mx-auto w-full max-w-[720px]" : "shrink-0")} style={centered ? undefined : { width }}>
+      <div className="flex h-full flex-col" style={centered ? undefined : { width }}>
         {/* A strip that moves the window, level with the panel's header. */}
-        <div className="h-8 shrink-0 [-webkit-app-region:drag]" />
-        <div onPointerDown={onPointerDown} className="absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize hover:bg-border/70 active:bg-border" title="Drag to resize" />
+        {!centered && <div className="h-8 shrink-0 [-webkit-app-region:drag]" />}
+        {!centered && <div onPointerDown={onPointerDown} className="absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize hover:bg-border/70 active:bg-border" title="Drag to resize" />}
 
-        <div ref={scroll} className={cn("min-h-0 flex-1 overflow-auto px-4 pt-2 pb-4", CHAT_TYPE)}>
-          {empty ? (
-            <div className="px-1 py-2 text-muted-foreground">Star, reject and comment on the board, then ask Claude for a change, or ask it anything.</div>
+        <div ref={scroll} className={cn("min-h-0 flex-1 overflow-auto px-4 pt-2 pb-4", centered && empty && "flex flex-col items-center justify-end", centered && !empty && "pt-6", CHAT_TYPE)}>
+          {empty && centered ? (
+            // A new style: a few suggestions sit just above the message box at the foot of the page.
+            <div className="flex w-full flex-wrap justify-center gap-2">
+              {STYLE_IDEAS.map((idea) => (
+                <button key={idea} type="button" disabled={busy} onClick={() => ask(idea)}
+                  className="cursor-pointer rounded-full border border-casuro-dark/10 px-3.5 py-1.5 text-[13px] leading-5 text-casuro-dark/70 transition-colors hover:border-casuro-dark/25 hover:bg-casuro-muted hover:text-casuro-dark disabled:opacity-50">
+                  {idea}
+                </button>
+              ))}
+            </div>
+          ) : empty ? (
+            <div className="px-1 py-2 text-muted-foreground">{board.kind === "style" ? "Say what the style should look like. It is saved as one HTML page you can use on any board." : `Star, reject and comment on the board, then ask ${onCodex(choice.model) ? "Codex" : "Claude"} for a change, or ask it anything.`}</div>
           ) : (
             <div className="flex flex-col gap-y-5 pt-1">
               {meta.log.map((r) => <RoundView key={r.round} r={r} live={live && r === last} />)}
@@ -226,13 +283,14 @@ export function AgentPanel({ meta, board, focus, busy, pending, auth, models, ch
 
         <div className="space-y-2 px-3 pt-1 pb-1">
           {auth && !auth.ok && <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">{auth.reason}</div>}
+          <AIToolApproval calls={asks} onRespond={(id, yes, always) => window.api.answer(id, yes, always)} />
           <AIPrompt
             className="max-w-none py-0"
             commands={[]}
             stoppable={false}
             header={working}
             headerText=""
-            headerKey={live ? "working" : pending.length ? "pending" : "rest"}
+            headerKey={live ? "working" : held ? "held" : pending.length ? "pending" : "rest"}
             models={[]}
             modelSelector={<AIModelSelector models={models} value={choice} onChange={onChoice} />}
             placeholder={busy ? "Ask or add something; it goes when this round ends" : onCodex(choice.model) ? "Message Codex" : "Message Claude"}

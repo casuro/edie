@@ -1,6 +1,6 @@
 import {
-  GearSixIcon,
-  ArrowsInIcon, CursorIcon, FolderOpenIcon, HandIcon, LinkSimpleIcon, MinusIcon, NotePencilIcon, PlusIcon, SelectionPlusIcon, SidebarSimpleIcon,
+  GearSixIcon, PaletteIcon,
+  ArrowsInIcon, CursorIcon, HandIcon, LinkSimpleIcon, MinusIcon, NotePencilIcon, PlusIcon, SelectionPlusIcon, SidebarSimpleIcon,
 } from "@phosphor-icons/react";
 import {
   Background, BackgroundVariant, EdgeChangeset, MarkerType, NodeChangeset, NodeToolbar, Position, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow,
@@ -13,7 +13,10 @@ import { Drafts } from "./Drafts";
 import { ScriptView } from "./Script";
 import { BoardsSidebar, Home } from "./Home";
 import { SideSlide } from "./SideSlide";
+import { AnimatePresence } from "motion/react";
 import { SettingsDialog } from "./Settings";
+import { StylesDialog, StyleView } from "./Styles";
+import type { ToolCall } from "@/components/kokonutui/ai-tool-approval";
 import { AGENT_DEFAULT_WIDTH, AgentPanel, DEFAULT_CHOICE, knownChoice, modelsFrom, onCodex } from "./AgentPanel";
 import type { ModelSelection } from "@/components/kokonutui/ai-model-selector";
 import { uid, type AgentModel, type Auth, type Board, type Card, type Meta, type Recent, type Round } from "./types";
@@ -66,6 +69,8 @@ function BoardView() {
   const [auth, setAuth] = useState<Auth | null>(null);
   const [nodes, setNodes] = useState<RF[]>([]);
   const [edges, setEdges] = useState<RFEdge[]>([]);
+  const [update, setUpdate] = useState<string | null>(null); // a newer Edie, downloaded and ready
+  const [asks, setAsks] = useState<ToolCall[]>([]); // what the agent is waiting on the person to allow
   const [inspecting, setInspecting] = useState<string | null>(null); // the card or take open in the inspector
   const [viewing, setViewing] = useState<string | null>(null); // the clip shown large
   const [tool, setTool] = useState<Tool>("select");
@@ -95,6 +100,7 @@ function BoardView() {
     if (!r) return;
     setDir(r.dir); setBoardState(r.board); setMeta(r.meta); setInspecting(null);
     if (r.board.nodes.length === 0) setTab("script");
+    if (r.board.kind === "style") setAgentOpen(true); // a style is made in the chat
     window.api.pending().then(setPending);
     fit();
   }, [fit]);
@@ -137,7 +143,7 @@ function BoardView() {
   }, [listed, codexAuth, models]); // eslint-disable-line react-hooks/exhaustive-deps -- runs when the lists arrive, not on every pick
   const restored = useRef(false);
   const [recent, setRecent] = useState<Recent[] | null>(null);
-  useEffect(() => { if (!dir) window.api.recent().then(setRecent); }, [dir]);
+  useEffect(() => { window.api.recent().then(setRecent); }, [dir]); // the home lists it; a board picks its styles from it
   // Back to all boards. Not while Claude works on this one: its round reports to this window.
   const goHome = useCallback(async () => {
     if (!(await window.api.close())) return;
@@ -148,11 +154,13 @@ function BoardView() {
     window.api.auth().then(setAuth);
     window.api.codexAuth().then(setCodexAuth);
     window.api.models().then(setListed);
+    window.api.update().then(setUpdate);
     // The board named at launch opens once; this effect runs again when the canvas remounts.
     if (!restored.current) { restored.current = true; window.api.restore().then(load); }
     const offs = [
       window.api.onBoard((b) => setBoardState(b)),
       window.api.onPending(setPending),
+      window.api.onUpdate(setUpdate),
       window.api.onClaude((ev) => {
         setMeta((m) => {
           const log = [...m.log];
@@ -166,6 +174,10 @@ function BoardView() {
           if (ev.kind === "closed") { next.done = true; next.end = new Date().toISOString(); }
           return { ...m, round: Math.max(m.round, ev.round), log: log.map((r) => (r.round === ev.round ? next : r)) };
         });
+        // The agent stopped to ask: the card goes above the message box, and the chat opens to show it.
+        if (ev.kind === "ask") { const e = ev as unknown as ToolCall & { detail?: string }; setAsks((l) => [...l.filter((c) => c.id !== e.id), { id: e.id, tool: e.tool, title: e.title, input: e.detail ?? "", once: e.once }]); setAgentOpen(true); }
+        if (ev.kind === "asked") { const id = (ev as unknown as { id: string }).id; setAsks((l) => l.filter((c) => c.id !== id)); }
+        if (ev.kind === "closed") setAsks([]);
         if (ev.kind === "error") setError(ev.text ?? "");
         if (ev.kind === "closed") { setBusy(false); setToast(`Round ${ev.round} is on the board`); }
       }),
@@ -216,6 +228,7 @@ function BoardView() {
       mark,
       open: (id) => setInspecting(id),
       enlarge: (id) => { setInspecting(null); setViewing(id); },
+      remove: (id) => { if (busy) return; setBoard((b) => ({ ...b, nodes: b.nodes.filter((n) => n.id !== id), edges: b.edges.filter((e) => e.from !== id && e.to !== id), comments: b.comments.filter((c) => c.node !== id) })); setInspecting(null); },
       inspecting,
       rename: (id, title) => patch(id, { title }),
       resize: (id, r) => patch(id, { x: r.x, y: r.y, w: r.w, h: r.h }),
@@ -380,7 +393,7 @@ function BoardView() {
     // Effort goes only to a model that takes it, at a level it has.
     const picked = models.find((m) => m.id === choice.model);
     const r = await window.api.ask(message, choice.model, picked && !picked.efforts.some((e) => e.id === choice.effort) ? picked.defaultEffort : choice.effort);
-    if (!r.ok) { setBusy(false); setError(r.reason ?? "Could not start Claude."); window.api.auth().then(setAuth); return; }
+    if (!r.ok) { setBusy(false); setError(r.reason ?? "Could not start the agent."); window.api.auth().then(setAuth); return; }
     // Show what was sent at once, before Claude's first word.
     setMeta((m) => {
       const entry: Round = { round: r.round!, at: r.at!, message: r.message ?? "", changes: r.changes ?? [], events: [] };
@@ -423,7 +436,23 @@ function BoardView() {
   }, [board]);
   // A board with nothing on it yet: no script, no storyboard. It opens on the Script tab.
   const empty = !!board && board.nodes.length === 0 && !board.script;
+  const isStyle = board?.kind === "style";
+  const styles = useMemo(() => (recent ?? []).filter((r) => r.kind === "style"), [recent]);
+  const [stylesOpen, setStylesOpen] = useState(false);
+  // A style is a plain chat until its page exists; then the page shows beside the chat.
+  const [styleAt, setStyleAt] = useState<number | null>(null);
+  useEffect(() => {
+    setStyleAt(null);
+    if (!dir || !isStyle) return;
+    window.api.recent().then((all) => setStyleAt(all.find((r) => r.dir === dir)?.html?.at ?? null));
+    return window.api.onStyleSaved((t) => setStyleAt(t || null));
+  }, [dir, isStyle]);
+  const chatOnly = isStyle && !styleAt;
   const last = meta.log[meta.log.length - 1];
+
+  const agentPanel = (centered: boolean) => (
+    <AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={onCodex(choice.model) ? codexAuth : auth} models={models} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} asks={asks} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} centered={centered} />
+  );
 
   return (
     <div className="app">
@@ -431,39 +460,31 @@ function BoardView() {
       <main className="panel">
       <header className="top lights">
         <div className="title">
-          <button type="button" className="brand" onClick={goHome} disabled={busy} title={busy ? "Claude is working on this board" : "All boards"}>
+          <button type="button" className="brand" onClick={goHome} disabled={busy} title={busy ? "A round is running on this board" : "All boards"}>
             <img src="logo.svg" alt="" width={18} height={18} />Edie
           </button>
           {board && <><span className="crumb">/</span><BoardName title={board.title} busy={busy} onRename={(title) => setBoard((b) => ({ ...b, title }))} /></>}
-          {onCodex(choice.model) ? codexAuth && (
-            <span className={codexAuth.ok ? "plan-badge" : "plan-badge bad"} title={codexAuth.ok ? "Codex is signed in with your ChatGPT plan. Runs use your subscription, never an API key." : codexAuth.reason}>
-              {codexAuth.ok ? "ChatGPT plan" : "Codex not ready"}
-            </span>
-          ) : auth && (
-            <span className={auth.ok ? "plan-badge" : "plan-badge bad"} title={auth.ok ? `Claude Code signed in as ${auth.email}. Runs use your subscription, never an API key.` : auth.reason}>
-              {auth.ok ? `Claude ${auth.plan}` : "Claude not signed in"}
-            </span>
-          )}
         </div>
-        {dir && (
+        {dir && !isStyle && (
           <div className="tabs-top">
             <button className={tab === "script" ? "on" : ""} onClick={() => setTab("script")}>Script</button>
-            <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Storyboard</button>
+            <button className={tab === "design" ? "on" : ""} onClick={() => setTab("design")}>Board</button>
             <button className={tab === "drafts" ? "on" : ""} onClick={() => setTab("drafts")}>Previews</button>
           </div>
         )}
         <div className="actions">
+          {update && <button className="update-btn" disabled={busy} title={busy ? "Updates when this round ends" : "Restart Edie to update"} onClick={() => window.api.installUpdate()}>Update</button>}
+          <button className={stylesOpen || (board?.styles?.length && !isStyle) ? "icon-btn on" : "icon-btn"} title="Styles" onClick={() => { window.api.recent().then(setRecent); setStylesOpen(true); }}><PaletteIcon size={16} /></button>
           <button className="icon-btn" title="Settings" onClick={() => setSettingsOpen(true)}><GearSixIcon size={16} /></button>
-          {dir && <button className="icon-btn" title="Open a board" onClick={() => window.api.open().then(load)}><FolderOpenIcon size={16} /></button>}
           {!dir && (
             <button className={boardsOpen ? "icon-btn on" : "icon-btn"} title={boardsOpen ? "Hide boards" : "Show boards"} onClick={() => setBoardsOpen(!boardsOpen)}>
               <SidebarSimpleIcon size={16} mirrored />
             </button>
           )}
-          {dir && (
-            <button className={agentOpen ? "agent-toggle on" : "agent-toggle"} title={onCodex(choice.model) ? "Codex" : "Claude"} onClick={() => setAgentOpen(!agentOpen)}>
+          {dir && !chatOnly && (
+            <button className={agentOpen ? "agent-toggle on" : "agent-toggle"} title={agentOpen ? "Hide chat" : "Show chat"} onClick={() => setAgentOpen(!agentOpen)}>
               {busy ? <i className="dot live" /> : auth && !auth.ok ? <i className="dot err" /> : null}
-              {onCodex(choice.model) ? "Codex" : "Claude"}{pending.length > 0 && !busy ? <span className="n">{pending.length}</span> : null}
+              {pending.length > 0 && !busy ? <span className="n">{pending.length}</span> : null}
               <SidebarSimpleIcon size={16} mirrored />
             </button>
           )}
@@ -473,7 +494,9 @@ function BoardView() {
       {!dir ? (
         <Home recent={recent} models={models} choice={choice} onChoice={setChoice} onOpen={load} onStart={(r) => { if (!r) return; load(r); void ask("", r.board); }} />
       ) : (
-        <div className="panel-body">
+        <div className="panel-body relative">
+        {isStyle && board && dir && styleAt && <StyleView dir={dir} at={styleAt} board={board} setBoard={setBoard} busy={busy} />}
+        {chatOnly && board && <div className="absolute inset-0 z-20 bg-background">{agentPanel(true)}</div>}
         {tab === "script" && board ? <ScriptView board={board} setBoard={setBoard} busy={busy} finds={finds} ask={(m) => { setAgentOpen(true); void ask(m); }} storyboard={() => { setAgentOpen(true); setTab("design"); void ask("Storyboard it: turn the script into the canvas, in the picked direction."); }} /> : tab === "drafts" && board ? <Drafts board={board} busy={busy} setBoard={setBoard} send={(m) => { setAgentOpen(true); setTab("design"); if (busy) setQueued((q) => [q, m].filter(Boolean).join("\n")); else ask(m); }} /> : (
         <div className={`canvas ${panning ? "panning" : ""}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
           <ReactFlow
@@ -545,8 +568,11 @@ function BoardView() {
         </div>
       )}
       </main>
-        {!dir && <SideSlide open={boardsOpen} width={agentWidth}><BoardsSidebar recent={recent} onOpen={load} width={agentWidth} forget={(d) => { window.api.forget(d); setRecent((r) => (r ?? []).filter((x) => x.dir !== d)); }} /></SideSlide>}
-        {dir && <SideSlide open={agentOpen} width={agentWidth}><AgentPanel meta={meta} board={board!} focus={(id) => { setTab("design"); const owner = board ? takeOwners(board).get(id) : undefined; const n = board?.nodes.find((c) => c.id === (owner ?? id)); if (n) rf.setCenter(n.x + 150, n.y + 100, { zoom: 0.9, duration: 400 }); setInspecting(id); }} busy={busy} pending={pending} auth={onCodex(choice.model) ? codexAuth : auth} models={models} choice={choice} onChoice={setChoice} ask={ask} queued={queued} queue={setQueued} width={agentWidth} onWidth={setAgentWidth} onClose={() => setAgentOpen(false)} /></SideSlide>}
+        {!dir && <SideSlide open={boardsOpen} width={agentWidth}><BoardsSidebar recent={recent ? recent.filter((r) => r.kind !== "style") : null} onOpen={load} width={agentWidth} forget={(d) => { window.api.forget(d); setRecent((r) => (r ?? []).filter((x) => x.dir !== d)); }} /></SideSlide>}
+        {dir && !chatOnly && <SideSlide open={agentOpen} width={agentWidth}>{agentPanel(false)}</SideSlide>}
+        <AnimatePresence>{stylesOpen && <StylesDialog key="styles" styles={styles} board={dir && !isStyle ? board : null} setBoard={setBoard} busy={busy} onClose={() => setStylesOpen(false)}
+          onDeleted={(d) => { setRecent((r) => (r ?? []).filter((x) => x.dir !== d)); if (board?.styles?.includes(d)) setBoard((b) => ({ ...b, styles: (b.styles ?? []).filter((x) => x !== d) })); }}
+          onNew={() => { setStylesOpen(false); window.api.newStyle().then(load); }} onOpen={(d) => { setStylesOpen(false); window.api.openDir(d).then(load); }} />}</AnimatePresence>
         {settingsOpen && <SettingsDialog theme={theme} setTheme={setTheme} onClose={() => setSettingsOpen(false)} />}
 
     </div>

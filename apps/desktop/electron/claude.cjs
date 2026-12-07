@@ -63,17 +63,25 @@ function authStatus() {
  * Runs one turn. onEvent gets { kind: "text"|"tool"|"done"|"error"|"session", ... }.
  * Returns { stop() }.
  */
-function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, onEvent }) {
+function run({ cwd, prompt, system, sessionId, addDirs = [], model, effort, chrome, browser, onEvent }) {
   const bin = findClaude();
   const args = [
     "-p", prompt,
     "--output-format", "stream-json",
     "--verbose",
-    "--permission-mode", "acceptEdits",
+    // Claude Code's own "auto" mode, the one its desktop app runs in: nobody is there to approve a
+    // step, so its safety check allows the ordinary ones (fetching a thumbnail, running a tool it
+    // needs) and refuses the risky ones, where "acceptEdits" refused everything not listed below.
+    "--permission-mode", "auto",
     "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "WebSearch", "WebFetch", "Task",
     "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cp:*)", "Bash(python3:*)", "Bash(node:*)", "Bash(uvx:*)",
     "--append-system-prompt", system,
   ];
+  // Edie's own browser, the usual way Claude sees things: a helper Claude starts, which asks the app.
+  if (browser) { args.push("--mcp-config", JSON.stringify({ mcpServers: { edie: { command: browser.command, args: browser.args, env: browser.env } } })); args.splice(args.indexOf("--append-system-prompt"), 0, "mcp__edie"); }
+  // With the person's say-so (Settings), Claude may use their Chrome through the Claude in Chrome
+  // extension: to watch a reference video, step through its frames, and look at the page it made.
+  if (chrome) { args.push("--chrome"); args.splice(args.indexOf("--append-system-prompt"), 0, "mcp__claude-in-chrome"); }
   // The research helpers Claude can send out side by side (Agent Lanes draw them in the chat).
   args.push("--agents", JSON.stringify(SCOUTS));
   for (const d of addDirs) args.push("--add-dir", d);
@@ -231,6 +239,8 @@ const SCOUTS = {
 
 function describeTool(c) {
   const i = c.input || {};
+  // Edie's browser: what the agent looked at.
+  if (c.name.startsWith("mcp__edie__")) return describeBrowser(c.name.slice("mcp__edie__".length), i);
   switch (c.name) {
     case "Bash": return `Ran ${String(i.description || i.command || "").slice(0, 90)}`;
     case "Edit": case "Write": return `Edited ${path.basename(i.file_path || "")}`;
@@ -245,4 +255,19 @@ function describeTool(c) {
   }
 }
 
-module.exports = { authStatus, run, usageLimits, models };
+/** One line for a use of Edie's browser, shared with the Codex runner. */
+function describeBrowser(tool, i = {}) {
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return String(u || "").split("/").pop() || "a page"; } };
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  switch (tool) {
+    case "open": return `Opened ${host(i.url)}`;
+    case "video_frames": { const t = (i.times || []).map(Number).filter((n) => n >= 0); return t.length ? `Watched ${clock(Math.min(...t))}${t.length > 1 ? ` to ${clock(Math.max(...t))}` : ""}` : "Looked at the video"; }
+    case "screenshot": return "Looked at the page";
+    case "read": return "Read the page";
+    case "scroll": return "Scrolled the page";
+    case "click": return "Clicked on the page";
+    default: return "Used the browser";
+  }
+}
+
+module.exports = { describeBrowser, authStatus, run, usageLimits, models };

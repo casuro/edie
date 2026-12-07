@@ -75,7 +75,7 @@ function BoardCard({ r, open }: { r: Recent; open: () => void }) {
   );
 }
 
-export function Home({ recent, onOpen, onStart, models, choice, onChoice }: {
+export function Home({ recent: all, onOpen, onStart, models, choice, onChoice }: {
   recent: Recent[] | null; models: ModelOption[];
   choice: ModelSelection; onChoice: (c: ModelSelection) => void;
   onOpen: (r: Opened) => void;
@@ -83,6 +83,7 @@ export function Home({ recent, onOpen, onStart, models, choice, onChoice }: {
   onStart: (r: Opened) => void;
 }) {
 
+  const recent = all?.filter((r) => r.kind !== "style") ?? null;
   const make = async (prompt: string, files: File[]) => {
     const sources = files.map((f) => window.api.pathOf(f)).filter(Boolean);
     // A neutral name until Claude names it in its first seconds (it reads the brief).

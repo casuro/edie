@@ -23,10 +23,10 @@ export type Card = {
 
 export type Edge = { id: string; from: string; to: string; kind?: "flow" | "variant" | "ref"; label?: string };
 export type Comment = { id: string; node: string; by: "claude" | "you"; text: string; at: string; resolved?: boolean; /** On a draft: the moment, as m:ss. */ time?: string; seconds?: number; /** Kept, but not sent to Claude ("Don't send"). */ held?: boolean };
-export type Recent = { dir: string; at: string; status: "draft" | "published"; /** A web picture for a board with no video yet (from its inspiration). */ cover?: string | null; /** Its first line of script, or its brief. */ line?: string; title: string; cards: number; renders: number; thumb: string | null; full: string };
+export type Recent = { dir: string; at: string; /** A board, or a style: one HTML page reused across boards. */ kind: "board" | "style"; tags: string[]; /** A style's page, once written. */ html: { path: string; at: number } | null; status: "draft" | "published"; /** A web picture for a board with no video yet (from its inspiration). */ cover?: string | null; /** Its first line of script, or its brief. */ line?: string; title: string; cards: number; renders: number; thumb: string | null; full: string };
 export type Draft = { path: string; name: string; size: number; at: string; /** Where it is on disk, with ~ for home. */ full: string };
 
-export type Board = { title: string; brief: string; sources: string[]; nodes: Card[]; edges: Edge[]; comments: Comment[]; /** Draft until the person marks it published. */ status?: "draft" | "published"; script?: Script; directions?: Direction[] };
+export type Board = { /** A style is kept as a board folder holding one index.html. */ kind?: "style"; tags?: string[]; /** Folders of the styles attached to this board. */ styles?: string[]; title: string; brief: string; sources: string[]; nodes: Card[]; edges: Edge[]; comments: Comment[]; /** Draft until the person marks it published. */ status?: "draft" | "published"; script?: Script; directions?: Direction[] };
 export type Beat = { id: string; title: string; time?: string; vo?: string; screen?: string };
 export type Script = { logline?: string; length?: string; beats: Beat[] };
 export type Ref = { kind?: "video" | "image" | "link"; title?: string; url: string; thumb?: string; source?: string; why?: string; /** Liked or rejected by the person. */ status?: Status };
@@ -44,7 +44,7 @@ export type Usage = { range: UsageRange; hourly: boolean; rounds: number; ms: nu
 export type LimitWindow = { id: string; label: string; note: string; percent: number; resetsAt: string | null };
 export type Limits = { ok: boolean; reason?: string; plan?: string; windows?: LimitWindow[]; extra?: { enabled: boolean; percent: number | null }; checkedAt?: string };
 export type UsageData = { on: boolean; locked: string | null };
-export type Settings = { version: string; boardsDir: string; usageData: UsageData; claude: Auth; codex: { installed: boolean; signedIn: boolean; plan: string | null } };
+export type Settings = { version: string; boardsDir: string; usageData: UsageData; /** Claude may use the person's Chrome. */ chrome: boolean; claude: Auth; codex: { installed: boolean; signedIn: boolean; plan: string | null } };
 /** A model as its agent lists it for this plan. */
 export type AgentModel = { id: string; name: string; description: string; efforts: string[]; defaultEffort?: string | null };
 export type Auth = { ok: boolean; plan?: string; tier?: string; email?: string; reason?: string };
@@ -57,6 +57,7 @@ declare global {
       models(): Promise<{ claude: AgentModel[]; codex: AgentModel[] }>;
       settings(): Promise<Settings>;
       setUsageData(on: boolean): Promise<UsageData>;
+      setChrome(on: boolean): Promise<boolean>;
       revealBoards(): Promise<void>;
       usage(range: UsageRange): Promise<Usage>;
       limits(fresh?: boolean): Promise<{ claude: Limits; codex: Limits | null }>;
@@ -70,6 +71,15 @@ declare global {
       revealDir(dir: string): Promise<void>;
       trashBoard(dir: string): Promise<{ ok: boolean; reason?: string }>;
       close(): Promise<boolean>;
+      newStyle(): Promise<{ dir: string; board: Board; meta: Meta } | null>;
+      onStyleSaved(fn: (at: number) => void): () => void;
+      /** Edie's browser showed the agent something. */
+      onBrowser(fn: (use: { tool: string; image: string }) => void): () => void;
+      /** The person took Edie's browser over (true) or handed it back (false). */
+      onBrowserHeld(fn: (held: boolean) => void): () => void;
+      browserTakeOver(): Promise<boolean>;
+      browserHandBack(): Promise<boolean>;
+      browserHeld(): Promise<boolean>;
       newBoard(name: string, brief?: string, sources?: string[]): Promise<{ dir: string; board: Board; meta: Meta } | null>;
       pathOf(file: File): string;
       pickSources(): Promise<string[]>;
@@ -84,9 +94,15 @@ declare global {
       onDrafts(fn: (d: Draft[]) => void): () => void;
       ask(message: string, model?: string, effort?: string): Promise<{ ok: boolean; reason?: string; round?: number; changes?: string[]; message?: string; at?: string }>;
       stop(): Promise<void>;
+      /** Allow or deny what the agent asked for mid-round; `always` stops it asking for the session. */
+      answer(id: string, yes: boolean, always: boolean): Promise<boolean>;
       onBoard(fn: (b: Board) => void): () => void;
       onClaude(fn: (e: { round: number; kind: string; text?: string; ok?: boolean }) => void): () => void;
       onPending(fn: (lines: string[]) => void): () => void;
+      /** The newer version that is downloaded and ready to install, if one is. */
+      update(): Promise<string | null>;
+      installUpdate(): Promise<boolean>;
+      onUpdate(fn: (version: string) => void): () => void;
     };
   }
 }

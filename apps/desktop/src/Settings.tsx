@@ -84,13 +84,18 @@ function Provider({ name, logo, state, line, badge, children }: { name: string; 
 
 const Cmd = ({ children }: { children: string }) => <code className="rounded bg-casuro-muted px-1.5 py-0.5 font-mono text-[11.5px] text-casuro-dark">{children}</code>;
 
-function Subscriptions({ data }: { data: Data }) {
+function Subscriptions({ data, refresh }: { data: Data; refresh: () => void }) {
   const c = data.claude, x = data.codex, ready = x.installed && x.plan === "chatgpt";
   return (
     <div className="space-y-3 pt-1">
       <Provider name="Claude" logo={<img src="./claude.svg" alt="" className="size-[18px]" />} state={c.ok ? "ok" : "warn"} badge={c.ok ? "In use" : undefined}
         line={c.ok ? <>{c.email} · <span className="capitalize">{c.plan}</span> plan</> : "Not ready"}>
-        {c.ok ? <>Rounds run on this plan through Claude Code. Edie never uses an API key.</> : <>{c.reason} Then reopen Settings.</>}
+        {c.ok ? (
+          <div className="flex items-center gap-4 text-[13px] text-casuro-dark" title="Claude can open a new tab in your Chrome to watch a video you link, step through its frames, and check the pages it makes. Needs the Claude in Chrome extension.">
+            <span className="flex-1 font-medium">Use Chrome</span>
+            <Switch on={data.chrome} onChange={(on) => window.api.setChrome(on).then(refresh)} />
+          </div>
+        ) : <>{c.reason} Then reopen Settings.</>}
       </Provider>
       <Provider name="Codex" logo={<ProviderLogo provider="openai" size={18} />} state={ready ? "ok" : x.signedIn || x.installed ? "warn" : "off"} badge={ready ? "Ready" : undefined}
         line={!x.signedIn ? "Not signed in on this Mac" : x.plan === "chatgpt" ? "Signed in with your ChatGPT plan" : "Signed in with an API key"}>
@@ -114,6 +119,9 @@ function Privacy({ data, refresh }: { data: Data; refresh: () => void }) {
         <Switch on={u.on} disabled={Boolean(u.locked)} onChange={(on) => window.api.setUsageData(on).then(refresh)} />
       </Row>
       {u.locked && <p className="pt-3 text-[12.5px] text-casuro-dark/55">{u.locked}</p>}
+      <Row title="Edie's browser">
+        <button type="button" onClick={() => window.api.browserTakeOver()} className="h-8 cursor-pointer rounded-lg border border-casuro-dark/12 px-3 text-[12.5px] font-medium text-casuro-dark hover:bg-casuro-muted">Open</button>
+      </Row>
       <Row title="Your boards stay on this Mac" hint="A board is a folder. Edie uploads nothing; Claude reads the files in place." />
     </>
   );
@@ -167,7 +175,7 @@ export function SettingsDialog({ theme, setTheme, onClose }: { theme: Theme; set
           <div className="min-h-0 flex-1 overflow-auto px-7 pb-7">
             {section === "appearance" && <Appearance theme={theme} setTheme={setTheme} />}
             {section === "usage" && <UsagePanel />}
-            {data && section === "subscriptions" && <Subscriptions data={data} />}
+            {data && section === "subscriptions" && <Subscriptions data={data} refresh={refresh} />}
             {data && section === "privacy" && <Privacy data={data} refresh={refresh} />}
             {data && section === "about" && <About data={data} />}
           </div>

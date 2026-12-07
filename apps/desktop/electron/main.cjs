@@ -6,6 +6,9 @@ const claude = require("./claude.cjs");
 const telemetry = require("./telemetry.cjs");
 const codex = require("./codex.cjs");
 const { handoff } = require("./handoff.cjs");
+const browser = require("./browser.cjs");
+const updater = require("./updater.cjs");
+let browserDoor = null; // how an agent starts the helper that reaches Edie's browser
 
 // media://f/<encoded path inside the open project> serves the project's own files, with ranges for video.
 protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
@@ -18,13 +21,22 @@ protocol.registerSchemesAsPrivileged([{ scheme: "media", privileges: { standard:
 }
 const STATE = () => path.join(app.getPath("userData"), "state.json");
 const SYSTEM = fs.readFileSync(path.join(__dirname, "system.md"), "utf8");
-const MIME = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
+// A style is a folder like a board's, holding one index.html the agent writes; it has its own instructions.
+const STYLE_SYSTEM = fs.readFileSync(path.join(__dirname, "style.md"), "utf8");
+// What the agent is told about seeing things. Edie's own browser is the usual way; the person's Chrome
+// is an extra they can allow (Claude only), for pages that need their login.
+const SEE = "\n\n## Seeing things\n\nYou have a browser of Edie's own (the edie tools: open, screenshot, read, video_frames, scroll, click). It is signed out and separate from the person's browser. Use it whenever the work depends on looking:\n\n- A video or page they link: open it, then use video_frames to see moments of it. Sample widely first to find what matters, then ask for moments a fraction of a second apart to study one animation: its layout, type, colour, and how it moves from frame to frame.\n- A page you wrote: open the file (for example index.html) and look at the screenshot before you answer. Fix what looks wrong, then look again.\n\nNever use it to sign in, buy, post or submit anything. If it cannot show something (a login wall, a blocked video), say so plainly.";
+const SEE_HELD = " The person can take the browser over themselves, for a sign-in or a check a site asks of a human; a call you make meanwhile waits for them. If a page asks for that, tell them to press Take over in the chat.";
+const SEE_CHROME = " You may also use the person's own Chrome (the claude-in-chrome tools), but only for a page that needs their login and that Edie's browser could not show: open a new tab, close it after, and leave their other tabs alone.";
+const isStyle = (dir) => readJSON(path.join(dir, "board.json"), {}).kind === "style";
+const MIME = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8" };
 
 let win = null;
 let project = null; // absolute folder
 let lastWritten = ""; // what we last wrote, so the watcher ignores our own saves
 let job = null;
 let themeSet = false;
+let watchedHtml = null;
 let savedBoard = null; // the board as last saved, to tell what the person did (as feature names only)
 
 const boardPath = () => path.join(project, "board.json");
@@ -41,7 +53,7 @@ function emptyBoard(name) {
 function openProject(dir) {
   project = dir;
   fs.mkdirSync(metaDir(), { recursive: true });
-  for (const d of ["samples", "refs", "renders"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  if (!isStyle(dir)) for (const d of ["samples", "refs", "renders"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
   if (!fs.existsSync(boardPath())) fs.writeFileSync(boardPath(), JSON.stringify(emptyBoard(path.basename(dir)), null, 2));
   const recent = [{ dir, at: new Date().toISOString() }, ...(loadState().recent || []).filter((r) => r.dir !== dir)].slice(0, 30);
   saveState({ project: dir, recent });
@@ -51,6 +63,10 @@ function openProject(dir) {
     if (text === lastWritten) return;
     try { send("board", JSON.parse(text)); } catch { /* mid-write; the next save will land */ }
   });
+  // A style's page is redrawn in its preview whenever the agent saves it.
+  if (watchedHtml) fs.unwatchFile(watchedHtml);
+  watchedHtml = isStyle(dir) ? path.join(dir, "index.html") : null;
+  if (watchedHtml) fs.watchFile(watchedHtml, { interval: 400 }, (cur) => send("styleSaved", cur.mtimeMs));
   win?.setTitle(`${path.basename(dir)} - Edie`);
   watchDrafts();
   savedBoard = readJSON(boardPath(), null);
@@ -149,6 +165,17 @@ app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(() => {
   telemetry.setUserOff(loadState().usageData === false);
   telemetry.start();
+  // Edie's browser for the agent; each picture it shows is passed to the window, for the chat.
+  browser.serve({ project: () => project, onUse: (use) => send("browser", use), onHeld: (held) => send("browserHeld", held) }).then((door) => { browserDoor = door; });
+  app.on("before-quit", () => { browser.handBack(); browser.close(); });
+  // The person takes Edie's browser over (a bot check, a sign-in) and hands it back.
+  ipcMain.handle("browserTakeOver", () => { telemetry.track("feature.used", { feature: "browser.take_over" }); return browser.takeOver(); });
+  ipcMain.handle("browserHandBack", () => browser.handBack());
+  ipcMain.handle("browserHeld", () => browser.isHeld());
+  // A newer Edie, once downloaded, shows as an Update button; it never installs during a round.
+  updater.start((version) => send("update", version));
+  ipcMain.handle("update", () => updater.waiting());
+  ipcMain.handle("installUpdate", () => !job && updater.install());
   telemetry.track("app.open", { boards: (loadState().recent || []).length });
   protocol.handle("media", async (req) => {
     const url = new URL(req.url);
@@ -191,10 +218,12 @@ app.whenReady().then(() => {
     version: app.getVersion(),
     boardsDir: path.join(app.getPath("videos"), "Edie").replace(app.getPath("home"), "~"),
     usageData: await telemetry.state(),
+    chrome: loadState().chrome === true,
     claude: await claude.authStatus(),
     codex: codex.status(),
   }));
   ipcMain.handle("setUsageData", async (_e, on) => { saveState({ usageData: Boolean(on) }); telemetry.setUserOff(!on); return telemetry.state(); });
+  ipcMain.handle("setChrome", (_e, on) => { saveState({ chrome: Boolean(on) }); telemetry.track("feature.used", { feature: "chrome.set", variant: on ? "on" : "off" }); return Boolean(on); });
   ipcMain.handle("revealBoards", () => { const d = path.join(app.getPath("videos"), "Edie"); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
   // Usage, read on this Mac only and sent nowhere:
   // - rounds and time from each remembered board's own log;
@@ -330,7 +359,8 @@ app.whenReady().then(() => {
     const refs = (b.directions || []).flatMap((d) => (d.refs || []).map((x) => ({ ...x, status: x.status ?? (d.status === "rejected" ? "rejected" : null) }))).filter((x) => x.status !== "rejected");
     const pic = (x) => x.thumb || yt(x.url);
     const cover = thumb ? null : (refs.filter((x) => x.status === "starred").map(pic).find(Boolean) || refs.map(pic).find(Boolean) || null);
-    return { dir: r.dir, at: r.at, cover, line: (b.script?.beats || [])[0]?.vo || b.brief || "", status: b.status === "published" ? "published" : "draft", title: b.title || path.basename(r.dir), cards: (b.nodes || []).filter((n) => n.kind !== "section").length, renders: renders.length, thumb, full: r.dir.replace(require("node:os").homedir(), "~") };
+    const html = path.join(r.dir, "index.html");
+    return { dir: r.dir, at: r.at, kind: b.kind === "style" ? "style" : "board", tags: Array.isArray(b.tags) ? b.tags : [], html: b.kind === "style" && fs.existsSync(html) ? { path: html, at: fs.statSync(html).mtimeMs } : null, cover, line: (b.script?.beats || [])[0]?.vo || b.brief || "", status: b.status === "published" ? "published" : "draft", title: b.title || path.basename(r.dir), cards: (b.nodes || []).filter((n) => n.kind !== "section").length, renders: renders.length, thumb, full: r.dir.replace(require("node:os").homedir(), "~") };
   }));
   ipcMain.handle("openDir", (_e, dir) => { if (!fs.existsSync(dir)) return null; telemetry.track("board.open", { from: "recent" }); return openProject(dir); });
   ipcMain.handle("forget", (_e, dir) => saveState({ recent: (loadState().recent || []).filter((r) => r.dir !== dir) }));
@@ -357,6 +387,16 @@ app.whenReady().then(() => {
     const kept = (sources || []).filter((f) => fs.existsSync(f));
     fs.writeFileSync(path.join(dir, "board.json"), JSON.stringify({ ...emptyBoard(clean), brief: brief || "", sources: kept }, null, 2));
     telemetry.track("board.create", { withBrief: Boolean(brief), sources: kept.length });
+    return openProject(dir);
+  });
+  // A new style lives beside the boards, in ~/Movies/Edie/Styles, so any board can use it.
+  ipcMain.handle("newStyle", () => {
+    const base = path.join(app.getPath("videos"), "Edie", "Styles");
+    let dir = path.join(base, "Untitled style"), i = 2;
+    while (fs.existsSync(dir)) dir = path.join(base, `Untitled style ${i++}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "board.json"), JSON.stringify({ ...emptyBoard("Untitled style"), kind: "style", tags: [] }, null, 2));
+    telemetry.track("style.create");
     return openProject(dir);
   });
   ipcMain.handle("open", async () => {
@@ -430,25 +470,35 @@ app.whenReady().then(() => {
     const prev = readJSON(path.join(metaDir(), "sent.json"), null);
     const round = meta.round + 1;
     const changes = changesSince(prev, board);
-    const first = !board.script && board.nodes.length === 0; // nothing made yet: no script, no storyboard
+    const style = board.kind === "style";
+    const first = style ? !fs.existsSync(path.join(project, "index.html")) : !board.script && board.nodes.length === 0; // nothing made yet
+    // Styles the person attached to this board: the agent reads each page and follows it.
+    const attached = style ? [] : (board.styles || []).filter((d) => fs.existsSync(path.join(d, "index.html"))).map((d) => ({ dir: d, title: readJSON(path.join(d, "board.json"), {}).title || path.basename(d) }));
 
     // An agent that missed rounds (the person switched agents, or its session is new) is told what was said.
     const earlier = handoff(meta.log || [], onCodex ? "codex" : "claude", Boolean(meta[sessionKey]));
-    const prompt = [
+    const prompt = (style ? [
+      `Round ${round}.`,
+      earlier,
+      first ? "This is a new style. Name it in board.json, then write index.html, as the instructions say." : "",
+      message ? `The person said: ${message}` : "",
+      first || message ? "" : "Look at index.html again and tidy anything that is off.",
+    ] : [
       `Round ${round}.`,
       earlier,
       first ? `This is a new board. Start it as the instructions say for a first round: name it, research, then write the script.${board.sources.length ? " Footage is attached." : ""}` : "",
       board.brief && first ? `Brief: ${board.brief}` : "",
       board.sources.length && first ? `Sources:\n${board.sources.map((s) => `- ${s}`).join("\n")}` : "",
+      attached.length ? `Styles attached to this board. Read each page and follow its look (its CSS variables, type, colour and motion) in every still, clip, title and card you make:\n${attached.map((a) => `- ${a.title}: ${path.join(a.dir, "index.html")}`).join("\n")}` : "",
       changes.length ? `Since your last turn the person:\n${changes.map((l) => `- ${l}`).join("\n")}` : "",
       message ? `They also said: ${message}` : "",
       // A question on its own gets an answer, not a new board.
       changes.length || first ? "Update board.json." : "Do what they ask. If it is only a question, answer it and leave board.json as it is.",
-    ].filter(Boolean).join("\n\n");
+    ]).filter(Boolean).join("\n\n");
 
     fs.writeFileSync(path.join(metaDir(), "sent.json"), JSON.stringify(board, null, 2));
     // What started the round, by kind only; the message itself is never sent.
-    const trigger = first ? "first_round" : /^Storyboard it/.test(message || "") ? "storyboard" : /^Plan a vertical short/.test(message || "") ? "vertical_short"
+    const trigger = style ? (first ? "style_first" : "style") : first ? "first_round" : /^Storyboard it/.test(message || "") ? "storyboard" : /^Plan a vertical short/.test(message || "") ? "vertical_short"
       : /^Render/i.test(message || "") ? "render" : message ? (changes.length ? "message_and_changes" : "message") : "changes";
     const started = Date.now();
     const rendersBefore = listDrafts().length;
@@ -461,9 +511,10 @@ app.whenReady().then(() => {
     persist();
     send("pending", []);
 
-    const dirs = [...new Set((board.sources || []).map((s) => path.dirname(s)).filter((d) => fs.existsSync(d)))];
+    const dirs = [...new Set([...(board.sources || []).map((s) => path.dirname(s)), ...attached.map((a) => a.dir)].filter((d) => fs.existsSync(d)))];
     job = runner.run({
-      cwd: project, prompt, system: SYSTEM, sessionId: meta[sessionKey], addDirs: dirs, model, effort,
+      chrome: loadState().chrome === true, browser: browserDoor,
+      cwd: project, prompt, system: (style ? STYLE_SYSTEM : SYSTEM) + (browserDoor ? SEE + SEE_HELD + (loadState().chrome === true && !onCodex ? SEE_CHROME : "") : ""), sessionId: meta[sessionKey], addDirs: dirs, model, effort,
       onEvent: (ev) => {
         if (ev.kind === "session") { meta[sessionKey] = ev.sessionId; persist(); }
         if (ev.kind === "done" && ev.sessionId) meta[sessionKey] = ev.sessionId;
@@ -504,6 +555,8 @@ app.whenReady().then(() => {
     return { ok: true, round, plan: auth.plan, changes, message: message || "", at: entry.at };
   });
   ipcMain.handle("stop", () => { job?.stop(); });
+  // Allow or Deny on a card the agent raised mid-round.
+  ipcMain.handle("answer", (_e, id, yes, always) => Boolean(job?.answer?.(String(id), yes === true, always === true)));
 
   createWindow();
 });
