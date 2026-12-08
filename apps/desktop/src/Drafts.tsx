@@ -81,7 +81,7 @@ export function Drafts({ board, busy, setBoard, send }: { board: Board; busy: bo
       <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
         <FilmSlateIcon size={28} className="text-casuro-dark/30" />
         <p className="text-[14px] font-medium text-casuro-dark">No previews yet</p>
-        <p className="max-w-xs text-[13px] text-casuro-dark/55">When the design is settled, ask Claude for the full video. Every render lands here, newest first.</p>
+        <p className="max-w-xs text-[13px] text-casuro-dark/55">When the design is settled, ask for the full video. Every render lands here, newest first.</p>
       </div>
     );
 
@@ -168,7 +168,7 @@ export function Drafts({ board, busy, setBoard, send }: { board: Board; busy: bo
                 {clock(pin)}
               </button>
               <textarea value={text} rows={1} disabled={busy}
-                placeholder={busy ? "Claude is working; comment after this round" : `Comment at ${clock(pin)}`}
+                placeholder={busy ? "A round is running; comment when it ends" : `Comment at ${clock(pin)}`}
                 onFocus={() => { setAt(video.current?.currentTime ?? now); video.current?.pause(); }}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } if (e.key === "Escape") { setAt(null); (e.target as HTMLTextAreaElement).blur(); } }}

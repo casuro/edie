@@ -122,7 +122,7 @@ function Privacy({ data, refresh }: { data: Data; refresh: () => void }) {
       <Row title="Edie's browser">
         <button type="button" onClick={() => window.api.browserTakeOver()} className="h-8 cursor-pointer rounded-lg border border-casuro-dark/12 px-3 text-[12.5px] font-medium text-casuro-dark hover:bg-casuro-muted">Open</button>
       </Row>
-      <Row title="Your boards stay on this Mac" hint="A board is a folder. Edie uploads nothing; Claude reads the files in place." />
+      <Row title="Your boards stay on this Mac" hint="A board is a folder. Edie uploads nothing; the agent reads the files in place." />
     </>
   );
 }

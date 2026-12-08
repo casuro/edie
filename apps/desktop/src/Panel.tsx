@@ -47,7 +47,7 @@ export function Inspector({ board, card, busy, setBoard, mark, onClose }: {
       {mine && (
         <div className="pop-edit">
           {card.kind !== "note" && <input value={card.title ?? ""} placeholder="Title" disabled={busy} onChange={(e) => edit({ title: e.target.value })} />}
-          <textarea value={card.body ?? ""} rows={2} autoFocus={!card.body} disabled={busy} placeholder={card.kind === "note" ? "A note for Claude" : "What to take from it"}
+          <textarea value={card.body ?? ""} rows={2} autoFocus={!card.body} disabled={busy} placeholder={card.kind === "note" ? "A note for the agent" : "What to take from it"}
             onKeyDown={(e) => e.stopPropagation()} onChange={(e) => edit({ body: e.target.value })} />
           {card.kind === "reference" && !card.media?.startsWith("refs/") && <input value={card.media ?? ""} placeholder="Link (https://…)" disabled={busy} onChange={(e) => edit({ media: e.target.value || null })} />}
         </div>

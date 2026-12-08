@@ -287,7 +287,7 @@ export function ScriptView({ board, setBoard, busy, ask, storyboard, finds }: {
           ) : (
             <div className="pt-24 text-center">
               <p className="text-[14px] font-medium text-casuro-dark">No script yet</p>
-              <p className="mt-1 text-[13px] text-casuro-dark/55">Claude researches what works, then writes the script with directions to pick from.</p>
+              <p className="mt-1 text-[13px] text-casuro-dark/55">Edie researches what works, then writes the script with directions to pick from.</p>
               <button type="button" onClick={() => ask("Research inspiration and write the script.")}
                 className="mt-4 h-8 cursor-pointer rounded-lg bg-casuro-dark px-3.5 text-[13px] font-medium text-casuro-dark-foreground">Write the script</button>
             </div>
