@@ -5,7 +5,7 @@
 <h1 align="center">Edie</h1>
 
 <p align="center">
-  <a href="https://edie-9pt.pages.dev"><strong>Website</strong></a> ·
+  <a href="https://edie.studio"><strong>Website</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="./TELEMETRY.md">Usage data</a> ·
