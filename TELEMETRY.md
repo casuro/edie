@@ -1,6 +1,6 @@
 # Product usage data
 
-Edie sends small product usage events so we can see how many people use it and which parts help. Your prompts, Claude's replies, your footage, file names, paths, board names, links and your Claude login are never included.
+Edie sends small product usage events so we can see how many people use it and which parts help. Your prompts, the agent's replies, your footage, file names, paths, board names, links and your Claude login are never included.
 
 ## What is sent
 
